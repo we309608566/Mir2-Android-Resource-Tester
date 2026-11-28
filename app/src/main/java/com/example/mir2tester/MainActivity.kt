@@ -153,7 +153,7 @@ class MainActivity : Activity() {
             val width = b.getShort(0).toInt() and 0xffff
             val height = b.getShort(2).toInt() and 0xffff
             val expected = 52L + width.toLong() * height.toLong() * 12L
-            "尺寸=${width}x$height, 12字节/格假说=${expected == bytes.size}, 文件=${bytes.size}B"
+            "尺寸=${width}x$height, 12字节/格假说=${expected == bytes.size.toLong()}, 文件=${bytes.size}B"
         } catch (e: Exception) { "读取/解析失败：${e.message}" }
     }
 }

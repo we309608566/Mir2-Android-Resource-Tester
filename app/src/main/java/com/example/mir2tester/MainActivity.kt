@@ -11,11 +11,17 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.MotionEvent
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.view.View
 import androidx.documentfile.provider.DocumentFile
 
 class MainActivity : Activity() {
     private var root: DocumentFile? = null
+    private var scannedFiles: List<DocumentFile> = emptyList()
     private var resourceSummary = "尚未选择资源目录"
     private var resourceReady = false
     private lateinit var gameView: GameView
@@ -66,6 +72,7 @@ class MainActivity : Activity() {
         }
         try {
             walk(dir, 0)
+            scannedFiles = all
             val wix = all.count { it.name?.endsWith(".wix", true) == true }
             val wil = all.count { it.name?.endsWith(".wil", true) == true }
             val maps = all.count { it.name?.endsWith(".map", true) == true }
@@ -79,6 +86,101 @@ class MainActivity : Activity() {
         gameView.invalidate()
     }
 
+
+    private fun openWilBrowser() {
+        val wixFiles = scannedFiles.filter { it.name?.endsWith(".wix", true) == true }
+        if (wixFiles.isEmpty()) {
+            showNotice("没有找到索引文件", "请先选择 mir2 资源目录并重新扫描，确认目录内存在 .WIX 文件。")
+            return
+        }
+        val labels = wixFiles.map { wix ->
+            val wilName = (wix.name ?: "").replace(Regex("(?i)\\.wix$"), ".wil")
+            "${wix.name}  →  $wilName"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("选择 WIX / WIL 素材库")
+            .setItems(labels) { _, which ->
+                val wix = wixFiles[which]
+                val wilName = (wix.name ?: "").replace(Regex("(?i)\\.wix$"), ".wil")
+                val wil = scannedFiles.firstOrNull { it.name.equals(wilName, true) }
+                if (wil == null) {
+                    showNotice("缺少配套 WIL 文件", "没有找到 $wilName。请检查素材是否完整。")
+                } else {
+                    showWilPage(wix, wil, 0)
+                }
+            }.show()
+    }
+
+    private fun showWilPage(wix: DocumentFile, wil: DocumentFile, page: Int) {
+        try {
+            val decoder = WilDecoder(contentResolver, wix, wil)
+            val info = decoder.load()
+            val pageSize = 24
+            val start = page * pageSize
+            val end = minOf(start + pageSize, info.count)
+            val rootLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(12, 8, 12, 8)
+            }
+            rootLayout.addView(TextView(this).apply {
+                text = "${info.title}\\n图片总数：${info.count}  调色板：${info.colorCount} 色 / ${info.paletteSize} 字节\\n当前：${start + 1} - $end"
+                textSize = 12f
+                setTextColor(android.graphics.Color.WHITE)
+            })
+            val grid = GridLayout(this).apply { columnCount = 4 }
+            for (index in start until end) {
+                val bitmap = decoder.decode(index)
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(3, 4, 3, 4)
+                    setBackgroundColor(android.graphics.Color.rgb(48, 40, 31))
+                }
+                val image = ImageView(this).apply {
+                    setImageBitmap(bitmap)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }
+                item.addView(image, LinearLayout.LayoutParams(dp(72), dp(68)))
+                item.addView(TextView(this).apply {
+                    text = "#$index  ${bitmap.width}×${bitmap.height}"
+                    textSize = 9f
+                    setTextColor(android.graphics.Color.LTGRAY)
+                    gravity = android.view.Gravity.CENTER
+                })
+                val params = GridLayout.LayoutParams().apply {
+                    width = dp(82)
+                    height = dp(94)
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                grid.addView(item, params)
+            }
+            val scroll = ScrollView(this).apply { addView(grid) }
+            rootLayout.addView(scroll, LinearLayout.LayoutParams(-1, dp(300)))
+            val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            nav.addView(android.widget.Button(this).apply {
+                text = "上一页"
+                isEnabled = page > 0
+                setOnClickListener { showWilPage(wix, wil, page - 1) }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            nav.addView(android.widget.Button(this).apply {
+                text = "下一页"
+                isEnabled = end < info.count
+                setOnClickListener { showWilPage(wix, wil, page + 1) }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            rootLayout.addView(nav)
+            AlertDialog.Builder(this)
+                .setTitle("${wix.name} / ${wil.name}")
+                .setView(rootLayout)
+                .setPositiveButton("关闭", null)
+                .show()
+        } catch (e: Exception) {
+            showNotice("WIL 解码失败", "${e.javaClass.simpleName}: ${e.message}\\n\\n请确认手机里的 WIL 是完整的原始素材文件，而不是 Git LFS 指针。")
+        }
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     private fun showNotice(title: String, message: String) {
         AlertDialog.Builder(this).setTitle(title).setMessage(message)
             .setPositiveButton("知道了", null).show()
@@ -88,6 +190,7 @@ class MainActivity : Activity() {
         when (action) {
             "choose" -> chooseFolder()
             "scan" -> scanResources()
+            "browse" -> openWilBrowser()
             "continue" -> {
                 if (!resourceReady) {
                     showNotice("资源尚未确认", "当前目录没有扫描到文件，或尚未授权目录。可以先进入界面预览；真实素材加载需要后续完成资源校验与解码。")
@@ -221,6 +324,7 @@ class MainActivity : Activity() {
             button(c, "选择 mir2 素材目录", 215f, 340f, 190f, 42f, "choose")
             button(c, "重新扫描", 415f, 340f, 135f, 42f, "scan")
             button(c, "进入客户端预览", 560f, 340f, 205f, 42f, "continue")
+            button(c, "浏览 WIL 图片素材", 385f, 390f, 190f, 38f, "browse")
             label(c, "提示：本构建尚未接入仓库热更新、局域网拉取和 WIL/MAP 实际解码。", 480f, 450f, 13f, 0xFFB7A78B.toInt(), true)
         }
 

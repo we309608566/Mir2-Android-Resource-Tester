@@ -21,7 +21,6 @@ import org.json.JSONObject
 class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private lateinit var connection: Mir2Connection
     private lateinit var status: TextView
-    private lateinit var host: EditText
     private lateinit var username: EditText
     private lateinit var password: EditText
     private lateinit var login: Button
@@ -52,18 +51,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
         root.addView(title, lp(-1, dp(84)))
         root.addView(text("东夷蛮荒", 26f, Color.rgb(231, 207, 159)), lp(-1, dp(42)))
-        root.addView(text("连接本机传奇服务端", 14f, Color.LTGRAY), lp(-1, dp(32)))
+        root.addView(text("热血传奇", 14f, Color.LTGRAY), lp(-1, dp(32)))
 
-        host = field("服务端地址（默认 http://127.0.0.1:8080）").apply {
-            setText("http://127.0.0.1:8080")
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-        }
         username = field("账号")
         password = field("密码").apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             imeOptions = EditorInfo.IME_ACTION_DONE
         }
-        root.addView(host, lp(-1, dp(50)))
         root.addView(username, lp(-1, dp(50)))
         root.addView(password, lp(-1, dp(50)))
 
@@ -91,16 +85,21 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         loginPending = !isRegister
         login.isEnabled = false
         register.isEnabled = false
-        status.text = "正在连接 ${host.text} ..."
+        status.text = "正在连接游戏服务器…"
         if (connection.connected) {
             sendCredentials(isRegister)
         } else {
-            connection.connect(host.text.toString().trim())
+            connection.connect(SERVER_URL)
             pendingRegister = isRegister
         }
     }
 
     private var pendingRegister = false
+
+    companion object {
+        // 固定连接本机 Termux jootm2 服务；不向玩家展示或要求填写地址。
+        private const val SERVER_URL = "http://127.0.0.1:8080"
+    }
 
     override fun onConnected() = runOnUiThread {
         status.text = "WebSocket 已连接，正在发送请求…"

@@ -37,9 +37,20 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Create versioned APK package
+        id: package
+        shell: bash
+        run: |
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          test -n "$VERSION"
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/东夷蛮荒-${VERSION}.apk"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "APK package: 东夷蛮荒-${VERSION}.apk"
+
+      - name: Upload versioned APK
         uses: actions/upload-artifact@v4
         with:
-          name: Mir2-Resource-Tester-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: 东夷蛮荒-${{ steps.package.outputs.version }}
+          path: dist/东夷蛮荒-${{ steps.package.outputs.version }}.apk
           if-no-files-found: error

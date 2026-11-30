@@ -250,7 +250,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             "deleteCharacterResult" -> connection.send("listCharacters")
             "enterGameResult" -> if (!message.optBoolean("ok")) status.text = "进入游戏失败：" + message.optString("error")
             "notice" -> showNotice(message.optJSONArray("lines") ?: JSONArray())
-            "enterGame" -> showGame(message)
+            "enterGame" -> {
+                // Server has acknowledged entry: hand off to the native resource-backed game viewport.
+                val intent = android.content.Intent(this, Mir2GameActivity::class.java)
+                    .putExtra("mir2.enterGame.snapshot", message.toString())
+                    .putExtra("mir2.character.name", pendingName)
+                startActivity(intent)
+            }
             "systemMessage" -> status.text = message.optString("message")
         }
     }

@@ -48,12 +48,14 @@ public final class Mir2GameView extends View {
                 if (in == null) throw new IOException("无法打开 " + mapFile.getName());
                 map = Mir2MapReader.read(in, 64L*1024*1024);
             }
-            playerX = map.width / 2f;
-            playerY = map.height / 2f;
+            float[] spawn = findNearestWalkable(map, map.width / 2, map.height / 2);
+            playerX = spawn[0];
+            playerY = spawn[1];
             tiles = openLibrary(files, "tiles");
             smtiles = openLibrary(files, "smtiles");
             objects = openLibrary(files, "objects");
             hum = openLibrary(files, "hum");
+            loadReferencedLibraries(files, map);
             status = "地图 " + map.width + "×" + map.height + " · MAP " + map.bytesPerTile + " bytes/tile"
                     + " · tiles " + (tiles!=null) + " · smtiles " + (smtiles!=null)
                     + " · objects " + (objects!=null) + " · hum " + (hum!=null);
@@ -61,6 +63,43 @@ public final class Mir2GameView extends View {
             status = "资源加载失败：" + e.getMessage();
         }
         invalidate();
+    }
+
+    /** Pick the closest walkable tile; map center is often occupied by scenery or blocked. */
+    private static float[] findNearestWalkable(Mir2MapReader.MapData data, int startX, int startY) {
+        int sx=Math.max(0,Math.min(data.width-1,startX));
+        int sy=Math.max(0,Math.min(data.height-1,startY));
+        boolean[][] seen=new boolean[data.width][data.height];
+        ArrayDeque<int[]> queue=new ArrayDeque<>();
+        queue.add(new int[]{sx,sy}); seen[sx][sy]=true;
+        final int[] dx={0,1,0,-1,1,1,-1,-1};
+        final int[] dy={-1,0,1,0,-1,1,1,-1};
+        while(!queue.isEmpty()) {
+            int[] pos=queue.removeFirst();
+            Mir2MapReader.Tile tile=data.at(pos[0],pos[1]);
+            if(tile!=null && tile.canStand) return new float[]{pos[0],pos[1]};
+            for(int i=0;i<8;i++) {
+                int nx=pos[0]+dx[i], ny=pos[1]+dy[i];
+                if(nx>=0 && nx<data.width && ny>=0 && ny<data.height && !seen[nx][ny]) {
+                    seen[nx][ny]=true; queue.addLast(new int[]{nx,ny});
+                }
+            }
+        }
+        return new float[]{sx,sy};
+    }
+
+    /** Load only the extra tile libraries actually referenced by this map. */
+    private void loadReferencedLibraries(List<DocumentFile> files, Mir2MapReader.MapData data) {
+        Set<String> required=new HashSet<>();
+        for(int x=0;x<data.width;x++) for(int y=0;y<data.height;y++) {
+            Mir2MapReader.Tile t=data.at(x,y);
+            if(t.backFile>0) required.add("tiles"+t.backFile);
+            if(t.middleFile>0) required.add("smtiles"+t.middleFile);
+            if(t.objectFile>0) required.add("objects"+t.objectFile);
+        }
+        for(String key:required) {
+            if(!libraries.containsKey(key)) openLibrary(files,key);
+        }
     }
 
     private static void collect(DocumentFile dir, List<DocumentFile> out, int depth) {

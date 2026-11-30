@@ -7,7 +7,8 @@ class Mir2ActorAnimationTest {
     @Test fun standUsesEightDirectionBlocksAndFourFrames() {
         assertEquals(0, Mir2ActorAnimation.frameIndex(0, Mir2ActorAnimation.Action.STAND, 0))
         assertEquals(8, Mir2ActorAnimation.frameIndex(0, Mir2ActorAnimation.Action.STAND, 1))
-        assertEquals(63, Mir2ActorAnimation.frameIndex(600, Mir2ActorAnimation.Action.STAND, 7))
+        // Direction 7 starts at frame 56; four stand frames occupy 56..59 (60..63 are skip slots).
+        assertEquals(59, Mir2ActorAnimation.frameIndex(600, Mir2ActorAnimation.Action.STAND, 7))
     }
 
     @Test fun walkUsesOriginalHaOffsetsAndNinetyMillisecondFrames() {

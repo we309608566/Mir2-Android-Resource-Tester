@@ -54,9 +54,38 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 900
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 -no-snapshot -wipe-data
           script: |
+            set -euxo pipefail
             mkdir -p artifacts
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb wait-for-device
+            for attempt in $(seq 1 60); do
+              boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$boot" = "1" ]; then break; fi
+              sleep 5
+            done
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+            # Let Android's package manager finish starting before sending the APK.
+            for attempt in $(seq 1 24); do
+              if adb shell cmd package list packages >/dev/null 2>&1; then break; fi
+              sleep 5
+            done
+            installed=0
+            for attempt in 1 2 3; do
+              adb reconnect || true
+              adb wait-for-device
+              if adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk; then
+                installed=1
+                break
+              fi
+              adb logcat -d -t 2000 > "artifacts/install-attempt-${attempt}.log" || true
+              sleep 15
+            done
+            if [ "$installed" -ne 1 ]; then
+              adb shell dumpsys package > artifacts/package-dumpsys.txt 2>&1 || true
+              adb logcat -b all -d -t 5000 > artifacts/logcat-install-failure.txt || true
+              exit 1
+            fi
             adb shell am force-stop com.example.mir2tester
             adb shell am start -n com.example.mir2tester/.MainActivity
             sleep 8
@@ -65,6 +94,7 @@ jobs:
             adb logcat -d -t 1500 > artifacts/logcat.txt
 
       - name: Upload emulator evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Mir2-Android-Emulator-Smoke

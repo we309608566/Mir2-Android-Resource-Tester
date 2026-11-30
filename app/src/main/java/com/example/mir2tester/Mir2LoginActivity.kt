@@ -3,6 +3,12 @@ package com.example.mir2tester
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.os.Build
+import android.os.Environment
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.content.pm.ActivityInfo
@@ -24,12 +30,79 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var pendingAction = "idle"
     private var account = ""
     private var secret = ""
+    private var permissionGatePassed = false
+    private var permissionRequestLaunched = false
 
     companion object {
         private const val SERVER_URL = "http://127.0.0.1:8080"
+        private const val FILE_PERMISSION_REQUEST = 7301
         private val BG = Color.rgb(25, 21, 16)
         private val GOLD = Color.rgb(214, 180, 117)
         private val TEXT = Color.rgb(238, 225, 199)
+    }
+
+    private fun hasAllFilesAccess(): Boolean = if (Build.VERSION.SDK_INT >= 30) {
+        Environment.isExternalStorageManager()
+    } else {
+        checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun enforceStoragePermissionFirst() {
+        if (hasAllFilesAccess()) {
+            startClientAfterPermission()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (permissionRequestLaunched) return
+            permissionRequestLaunched = true
+            AlertDialog.Builder(this)
+                .setTitle("需要管理所有文件权限")
+                .setMessage("东夷蛮荒需要读取手机 /storage/emulated/0/mir2/ 中的原版客户端素材。请在系统设置中允许“所有文件访问”。授权前不会连接服务器或进入游戏。")
+                .setCancelable(false)
+                .setPositiveButton("前往授权") { _, _ ->
+                    val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + packageName))
+                    try { startActivity(intent) } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .show()
+        } else {
+            requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE), FILE_PERMISSION_REQUEST)
+        }
+    }
+
+    private fun startClientAfterPermission() {
+        if (permissionGatePassed || isFinishing) return
+        permissionGatePassed = true
+        connection = Mir2Connection(this)
+        showLogin()
+        connection.connect(SERVER_URL)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!permissionGatePassed) {
+            permissionRequestLaunched = false
+            enforceStoragePermissionFirst()
+        }
+    }
+
+    @Deprecated("Deprecated in Android API; retained for Android 10 and older storage permission flow")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == FILE_PERMISSION_REQUEST) {
+            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+                startClientAfterPermission()
+            } else {
+                AlertDialog.Builder(this).setTitle("必须允许读取本地素材")
+                    .setMessage("未获得存储权限，无法加载传奇客户端资源。")
+                    .setCancelable(false).setPositiveButton("重试") { _, _ -> enforceStoragePermissionFirst() }
+                    .setNegativeButton("退出") { _, _ -> finish() }.show()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,9 +110,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         window.statusBarColor = BG
         window.navigationBarColor = BG
-        connection = Mir2Connection(this)
-        showLogin()
-        connection.connect(SERVER_URL)
+        // Permission gate is deliberately first: no login UI or network connection before access.
+        enforceStoragePermissionFirst()
     }
 
     private fun base(title: String, subtitle: String) {
@@ -279,7 +351,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
-        connection.close()
+        if (::connection.isInitialized) connection.close()
         super.onDestroy()
     }
 }

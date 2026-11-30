@@ -32,6 +32,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var secret = ""
     private var permissionGatePassed = false
     private var permissionRequestLaunched = false
+    private var settingsPageLaunched = false
 
     companion object {
         private const val SERVER_URL = "http://127.0.0.1:8080"
@@ -62,6 +63,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 .setPositiveButton("前往授权") { _, _ ->
                     val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                         Uri.parse("package:" + packageName))
+                    settingsPageLaunched = true
                     try { startActivity(intent) } catch (_: Exception) {
                         startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                     }
@@ -84,7 +86,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     override fun onResume() {
         super.onResume()
-        if (!permissionGatePassed) {
+        if (!permissionGatePassed && settingsPageLaunched) {
+            settingsPageLaunched = false
             permissionRequestLaunched = false
             enforceStoragePermissionFirst()
         }

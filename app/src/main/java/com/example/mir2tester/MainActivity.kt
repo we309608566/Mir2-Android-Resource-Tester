@@ -9,6 +9,10 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Environment
+import android.provider.Settings
+import android.content.pm.PackageManager
+import java.io.File
 import android.os.Bundle
 import android.view.MotionEvent
 import android.widget.GridLayout
@@ -34,24 +38,51 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         gameView = GameView()
         setContentView(gameView)
+        root = DocumentFile.fromFile(File("/storage/emulated/0/mir2"))
+        ensureStorageAccess()
     }
 
-    private fun chooseFolder() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+    /** Fixed project contract: request all-files access before touching /storage/emulated/0/mir2. */
+    private fun ensureStorageAccess() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            if (Environment.isExternalStorageManager()) {
+                scanResources()
+            } else {
+                try {
+                    startActivityForResult(
+                        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + packageName)), 1002)
+                } catch (_: Exception) {
+                    startActivityForResult(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION), 1002)
+                }
+            }
+        } else {
+            val granted = checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+            if (granted) scanResources()
+            else requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 1003)
         }
-        startActivityForResult(intent, 1001)
     }
 
     @Deprecated("Deprecated by Android; retained for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 1001 && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
-            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            contentResolver.takePersistableUriPermission(uri, flags)
-            root = DocumentFile.fromTreeUri(this, uri)
-            scanResources()
+        if (requestCode == 1002 || requestCode == 1003) {
+            if (android.os.Build.VERSION.SDK_INT < 30 ||
+                (Environment.isExternalStorageManager())) {
+                root = DocumentFile.fromFile(File("/storage/emulated/0/mir2"))
+                scanResources()
+            } else {
+                showNotice("需要文件管理权限", "请允许管理所有文件，素材目录固定为 /storage/emulated/0/mir2/")
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1003) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) scanResources()
+            else showNotice("需要存储权限", "必须允许读取本地 mir2 素材目录。")
         }
     }
 
@@ -188,7 +219,7 @@ class MainActivity : Activity() {
 
     private fun handleAction(action: String) {
         when (action) {
-            "choose" -> chooseFolder()
+            "choose" -> ensureStorageAccess()
             "scan" -> scanResources()
             "browse" -> openWilBrowser()
             "continue" -> {
@@ -217,11 +248,12 @@ class MainActivity : Activity() {
                 gameView.invalidate()
             }
             "enterGame" -> {
-                val selectedRoot = root
-                if (selectedRoot == null) {
-                    showNotice("资源目录未选择", "请先选择 mir2 目录。")
+                if (android.os.Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                    ensureStorageAccess()
                 } else {
-                    startActivity(Intent(this, Mir2GameActivity::class.java).setData(selectedRoot.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    val fixedRoot = File("/storage/emulated/0/mir2")
+                    if (!fixedRoot.isDirectory) showNotice("素材目录不存在", "请将十周年客户端素材放入 /storage/emulated/0/mir2/")
+                    else startActivity(Intent(this, Mir2GameActivity::class.java))
                 }
             }
             "save", "load" -> showNotice(if (action == "save") "存档" else "读档", "当前版本只预留入口，尚未写入或读取真实角色存档。")

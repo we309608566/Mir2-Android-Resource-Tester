@@ -139,14 +139,42 @@ public final class Mir2GameView extends View {
         try { Bitmap b=lib.decode(index); if(b!=null)cache.put(cacheKey,b); return b; }
         catch(Exception ignored){cache.put(cacheKey,null);return null;}
     }
+    private Mir2WixWilReader library(Mir2WixWilReader base, String key, int fileIndex) {
+        String suffix=fileIndex==0?"":String.valueOf(fileIndex);
+        return suffix.isEmpty()?base:libraries.get(key+suffix);
+    }
+
     private void drawLayer(Canvas c, Mir2WixWilReader lib, String key, int gx, int gy, int index, int fileIndex, float left, float top, boolean bottomAlign) {
         if(index<0)return;
         String suffix=fileIndex==0?"":String.valueOf(fileIndex);
-        Mir2WixWilReader target= suffix.isEmpty()?lib:libraries.get(key+suffix);
+        Mir2WixWilReader target=library(lib,key,fileIndex);
         Bitmap b=texture(target,key+suffix,index);
         if(b==null)return;
         float y=bottomAlign?top+32*scale-b.getHeight()*scale:top;
         c.drawBitmap(b,null,new RectF(left,y,left+b.getWidth()*scale,y+b.getHeight()*scale),paint);
+    }
+
+    /** Object-layer animation and additive blend placement mirror frontend/map/MapActor.mjs. */
+    private void drawObjectLayer(Canvas c, Mir2MapReader.Tile tile, int gx, int gy, float left, float top, long now) {
+        if(tile.object<0)return;
+        Mir2WixWilReader target=library(objects,"objects",tile.objectFile);
+        String suffix=tile.objectFile==0?"":String.valueOf(tile.objectFile);
+        int image=tile.object;
+        if(tile.animation>0) image+=(int)((now/200L)%tile.animation);
+        Bitmap bitmap=texture(target,"objects"+suffix,image);
+        if(bitmap==null)return;
+        float x=left, y=top+32*scale-bitmap.getHeight()*scale;
+        if(tile.animation>0 && tile.blend) {
+            try {
+                Mir2WixWilReader.Image info=target.imageInfo(image);
+                if(info!=null){x=left+(info.px-2)*scale;y=top+(info.py-68)*scale;}
+            } catch(Exception ignored) {}
+            paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
+            c.drawBitmap(bitmap,null,new RectF(x,y,x+bitmap.getWidth()*scale,y+bitmap.getHeight()*scale),paint);
+            paint.setXfermode(null);
+        } else {
+            c.drawBitmap(bitmap,null,new RectF(x,y,x+bitmap.getWidth()*scale,y+bitmap.getHeight()*scale),paint);
+        }
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -169,16 +197,32 @@ public final class Mir2GameView extends View {
             int radiusX=(int)(getWidth()/tw/2)+2, radiusY=(int)(getHeight()/th/2)+3;
             int left=Math.max(0,(int)playerX-radiusX), right=Math.min(map.width-1,(int)playerX+radiusX);
             int top=Math.max(0,(int)playerY-radiusY), bottom=Math.min(map.height-1,(int)playerY+radiusY);
-            for(int layer=0;layer<3;layer++) {
-                for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+            // Ground layers are drawn first, matching the HTML5 client's two-pass tile order.
+            for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+                Mir2MapReader.Tile t=map.at(x,y);
+                float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
+                if((x&1)==0 && (y&1)==0) drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
+            }
+            for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+                Mir2MapReader.Tile t=map.at(x,y);
+                float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
+                drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
+            }
+            // Interleave object rows and the player so walls in front can occlude the actor.
+            int playerRow=Math.round(playerY);
+            boolean playerDrawn=false;
+            for(int y=top;y<=bottom;y++) {
+                for(int x=left;x<=right;x++) {
                     Mir2MapReader.Tile t=map.at(x,y);
                     float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
-                    if(layer==0 && (x&1)==0 && (y&1)==0) drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
-                    if(layer==1) drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
-                    if(layer==2) drawLayer(canvas,objects,"objects",x,y,t.object,t.objectFile,sx,sy,true);
+                    drawObjectLayer(canvas,t,x,y,sx,sy,now);
+                }
+                if(!playerDrawn && y==playerRow) {
+                    drawPlayer(canvas,cx,cy,tw,th,now);
+                    playerDrawn=true;
                 }
             }
-            drawPlayer(canvas,cx,cy,tw,th,now);
+            if(!playerDrawn) drawPlayer(canvas,cx,cy,tw,th,now);
         }
         drawJoystick(canvas);
         paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);

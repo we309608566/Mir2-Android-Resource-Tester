@@ -32,9 +32,9 @@ jobs:
       - name: Install Android platform
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-30" "build-tools;35.0.0"
           for attempt in 1 2 3; do
-            if "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "system-images;android-35;google_apis;x86_64"; then
+            if "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "system-images;android-30;google_apis;x86"; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then exit 1; fi
@@ -48,10 +48,12 @@ jobs:
       - name: Install and launch on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 30
           target: google_apis
-          arch: x86_64
+          arch: x86
           profile: pixel_2
+          emulator-boot-timeout: 900
+          disable-animations: true
           script: |
             mkdir -p artifacts
             adb install -r app/build/outputs/apk/debug/app-debug.apk

@@ -154,7 +154,7 @@ public final class Mir2GameView extends View {
             Mir2ActorAnimation.Action action = movement.isActive()
                     ? Mir2ActorAnimation.Action.WALK : Mir2ActorAnimation.Action.STAND;
             int frame = Mir2ActorAnimation.frameIndex(now, action, facing,
-                    movement.isActive() ? walkStartedAt : 0L);
+                    movement.isActive() ? walkStartedAt : 0L, 0L);
             // The HTML5 ActorSprite uses 600 frames per human appearance.
             // Appearance 0 is the default base body until character equipment is supplied.
             int index = 600 * 0 + frame;

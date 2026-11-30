@@ -1,5 +1,7 @@
 package com.example.mir2tester;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import org.junit.Assert;
@@ -69,6 +71,21 @@ public class Mir2WixWilReaderTest {
         int[] pixels=r.decodePixels(0);
         Assert.assertEquals(0xff00fc00,pixels[0]); // green is placed on the top output row
         Assert.assertEquals(0xfff80000,pixels[1]); // red is placed on the bottom output row
+    }
+
+    @Test public void decodesFromMemoryMappedWILFile() throws Exception {
+        byte[] data={1,2,3,4};
+        byte[] wilBytes=wil(2,2,data);
+        File temp=File.createTempFile("mir2-wil-", ".wil");
+        temp.deleteOnExit();
+        try(FileOutputStream out=new FileOutputStream(temp)){out.write(wilBytes);}
+        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),temp,palette());
+        int[] pixels=r.decodePixels(0);
+        Assert.assertEquals(4,pixels.length);
+        Assert.assertEquals(3,(pixels[0]>>>16)&255);
+        Assert.assertEquals(4,(pixels[1]>>>16)&255);
+        Assert.assertEquals(1,(pixels[2]>>>16)&255);
+        Assert.assertEquals(2,(pixels[3]>>>16)&255);
     }
 
     @Test(expected=java.io.IOException.class)

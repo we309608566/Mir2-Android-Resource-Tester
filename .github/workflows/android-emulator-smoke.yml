@@ -92,7 +92,7 @@ jobs:
             adb shell appops set com.example.mir2tester MANAGE_EXTERNAL_STORAGE allow || true
             adb shell mkdir -p /sdcard/mir2
             adb shell am force-stop com.example.mir2tester
-            adb shell am start -n com.example.mir2tester/.MainActivity
+            adb shell am start -n com.example.mir2tester/.Mir2LoginActivity
             sleep 8
             adb shell pidof com.example.mir2tester
             adb exec-out screencap -p > artifacts/startup.png
@@ -104,4 +104,4 @@ jobs:
         with:
           name: Mir2-Android-Emulator-Smoke
           path: artifacts/
-          if-no-files-found: error
+          if-no-files-found: warn

@@ -211,30 +211,39 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    /** Official Delphi server-selection stone panel: WMainImages[160], server buttons [161..166]. */
+    /** Server selection: WMainImages[160] native-size centered panel; controls use FState.pas panel-relative coordinates. */
     private fun showServerSelection() {
         val density = resources.displayMetrics.density
         fun d(v: Int) = (v * density).toInt()
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val bg = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
-        if (bg != null) {
-            val image = ImageView(this).apply { setImageBitmap(bg); scaleType = ImageView.ScaleType.FIT_CENTER }
-            frame.addView(image, FrameLayout.LayoutParams(-1, -1))
-        } else {
-            val label = TextView(this).apply {
-                text = "原版选区素材 Prguse[160] 未加载：${uiAssetError ?: "请检查 Prguse.wil/.wix"}"
+        val panelBitmap = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
+        if (panelBitmap == null) {
+            frame.addView(TextView(this).apply {
+                text = "原版选区素材 WMainImages[160] 未加载：${uiAssetError ?: "请检查 Prguse.wil/.wix"}"
                 gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f
-            }
-            frame.addView(label, FrameLayout.LayoutParams(-1, -1))
+            }, FrameLayout.LayoutParams(-1, -1))
+            setContentView(frame)
+            return
         }
+
+        // Delphi: DSelServerDlg.Left/Top = (SCREENWIDTH/HEIGHT - image size) / 2.
+        // Keep the original image aspect and pixel size; never stretch the stone panel to the whole phone.
+        val panel = FrameLayout(this)
+        val panelParams = FrameLayout.LayoutParams(d(panelBitmap.width), d(panelBitmap.height), Gravity.CENTER)
+        frame.addView(panel, panelParams)
+        panel.addView(ImageView(this).apply {
+            setImageBitmap(panelBitmap)
+            scaleType = ImageView.ScaleType.FIT_XY
+        }, FrameLayout.LayoutParams(-1, -1))
+
+        // FState.pas coordinates are relative to the original selection panel.
         val positions = arrayOf(134 to 102, 236 to 101, 87 to 190, 280 to 190, 134 to 280, 236 to 280)
-        val count = 1 // jootm2 当前服务端只配置一个游戏区
+        val count = 1 // jootm2 当前只配置一个游戏区；其余五个按钮不伪造为可用区
         for (i in 0 until count) {
             val bmp = try { uiAssets?.prgUse(161 + i) } catch (_: Exception) { null }
-            val x = positions[i].first
-            val y = positions[i].second
+            if (bmp == null) continue
             val btn = FrameLayout(this)
-            if (bmp != null) btn.addView(ImageView(this).apply {
+            btn.addView(ImageView(this).apply {
                 setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_XY
             }, FrameLayout.LayoutParams(-1, -1))
             btn.addView(TextView(this).apply {
@@ -256,10 +265,28 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }
                 true
             }
-            val w = bmp?.width ?: 130
-            val h = bmp?.height ?: 52
-            frame.addView(btn, FrameLayout.LayoutParams(d(w), d(h), Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = d(x); topMargin = d(y)
+            panel.addView(btn, FrameLayout.LayoutParams(d(bmp.width), d(bmp.height), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = d(positions[i].first); topMargin = d(positions[i].second)
+            })
+        }
+
+        // FState.pas: close image 64 at (448,33), also panel-relative.
+        val closeBmp = try { uiAssets?.prgUse(64) } catch (_: Exception) { null }
+        if (closeBmp != null) {
+            val close = ImageButton(this).apply {
+                setImageBitmap(closeBmp); scaleType = ImageView.ScaleType.FIT_XY
+                setBackgroundColor(Color.TRANSPARENT)
+                setOnTouchListener { v, e ->
+                    when (e.action) {
+                        android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.7f
+                        android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; finish(); return@setOnTouchListener true }
+                        android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
+                    }
+                    true
+                }
+            }
+            panel.addView(close, FrameLayout.LayoutParams(d(closeBmp.width), d(closeBmp.height), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = d(448); topMargin = d(33)
             })
         }
         setContentView(frame)

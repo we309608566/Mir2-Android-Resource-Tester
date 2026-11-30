@@ -138,8 +138,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         status.text = if (selectedName.isBlank()) "请选择角色" else "已选择：" + selectedName
         val enter = button("进入游戏")
         val create = button("创建角色")
+        val delete = button("删除所选角色")
         val refresh = button("刷新角色列表")
-        root.addView(enter, row()); root.addView(create, row()); root.addView(refresh, row())
+        root.addView(enter, row()); root.addView(create, row()); root.addView(delete, row()); root.addView(refresh, row())
         enter.setOnClickListener {
             if (selectedName.isBlank()) status.text = "请先选择角色"
             else {
@@ -149,6 +150,16 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
         }
         create.setOnClickListener { showCreateDialog() }
+        delete.setOnClickListener {
+            if (selectedName.isBlank()) status.text = "请先选择要删除的角色"
+            else AlertDialog.Builder(this).setTitle("删除角色")
+                .setMessage("确定删除角色 " + selectedName + " 吗？此操作不可恢复。")
+                .setPositiveButton("删除") { _, _ ->
+                    connection.send("deleteCharacter", JSONObject().put("name", selectedName))
+                    status.text = "正在删除角色…"
+                    selectedName = ""
+                }.setNegativeButton("取消", null).show()
+        }
         refresh.setOnClickListener { connection.send("listCharacters"); status.text = "正在刷新…" }
     }
 

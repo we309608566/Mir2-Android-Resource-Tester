@@ -91,11 +91,11 @@ public final class Mir2WixWilReader {
                 if(im.bits==8) {
                     int ci=wil[p++]&255, q=ci*4;
                     int r=palette[q]&255, g=palette[q+1]&255, bl=palette[q+2]&255, a=palette[q+3]&255;
-                    argb=Color.argb(a,r,g,bl);
+                    argb=(a<<24)|(r<<16)|(g<<8)|bl;
                 } else {
                     int v=(wil[p]&255)|((wil[p+1]&255)<<8); p+=2;
                     int r=(v&0xf800)>>8, g=(v&0x07e0)>>3, bl=(v&0x001f)<<3;
-                    argb=(r==0 && g==0 && bl==0)?Color.TRANSPARENT:Color.rgb(r,g,bl);
+                    argb=(r==0 && g==0 && bl==0)?0: (0xff000000)|(r<<16)|(g<<8)|bl;
                 }
                 pixels[y*im.width+x]=argb;
             }

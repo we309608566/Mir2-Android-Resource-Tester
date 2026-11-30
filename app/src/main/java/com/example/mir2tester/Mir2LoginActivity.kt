@@ -213,7 +213,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         fun d(v: Int) = (v * density).toInt()
         val button = ImageButton(this).apply {
             setImageBitmap(bitmap)
-            scaleType = ImageButton.ScaleType.FIT_XY
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
             setBackgroundColor(Color.TRANSPARENT)
             alpha = 0f
             setOnTouchListener { view, event ->

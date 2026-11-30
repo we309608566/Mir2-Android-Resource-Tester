@@ -53,7 +53,8 @@ jobs:
           arch: x86
           profile: pixel_2
           emulator-boot-timeout: 900
-          disable-animations: true
+          # Avoid the runner's settings-service call: API 30 image reports no settings service after slow TCG boot.
+          disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 -no-snapshot -wipe-data
           script: |
             set -euxo pipefail

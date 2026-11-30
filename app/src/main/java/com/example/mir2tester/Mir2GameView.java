@@ -16,7 +16,9 @@ public final class Mir2GameView extends View {
     private final Mir2Movement movement = new Mir2Movement();
     private Mir2MapReader.MapData map;
     private Mir2WixWilReader tiles, smtiles, objects, hum;
-    private final Map<String, Bitmap> cache = new HashMap<>();
+    private final LinkedHashMap<String, Bitmap> cache = new LinkedHashMap<>(128,0.75f,true);
+    private long cachedBitmapBytes;
+    private static final long MAX_BITMAP_CACHE_BYTES = 64L*1024L*1024L;
     private final Map<String, Mir2WixWilReader> libraries = new HashMap<>();
     private String status = "正在读取本地传奇资源…";
     private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
@@ -137,8 +139,33 @@ public final class Mir2GameView extends View {
         if(lib==null || index<0) return null;
         String cacheKey=key+":"+index;
         if(cache.containsKey(cacheKey)) return cache.get(cacheKey);
-        try { Bitmap b=lib.decode(index); if(b!=null)cache.put(cacheKey,b); return b; }
-        catch(Exception ignored){cache.put(cacheKey,null);return null;}
+        try {
+            Bitmap b=lib.decode(index);
+            cache.put(cacheKey,b);
+            if(b!=null) cachedBitmapBytes+=b.getByteCount();
+            trimTextureCache(cacheKey);
+            return b;
+        } catch(Exception ignored) {
+            cache.put(cacheKey,null);
+            trimTextureCache(cacheKey);
+            return null;
+        }
+    }
+
+    /** Keep decoded textures bounded; WIL bytes themselves are memory-mapped. */
+    private void trimTextureCache(String protectedKey) {
+        if(cachedBitmapBytes<=MAX_BITMAP_CACHE_BYTES)return;
+        Iterator<Map.Entry<String,Bitmap>> it=cache.entrySet().iterator();
+        while(cachedBitmapBytes>MAX_BITMAP_CACHE_BYTES && it.hasNext()) {
+            Map.Entry<String,Bitmap> entry=it.next();
+            if(entry.getKey().equals(protectedKey))continue;
+            Bitmap old=entry.getValue();
+            if(old!=null) {
+                cachedBitmapBytes-=old.getByteCount();
+                if(!old.isRecycled())old.recycle();
+            }
+            it.remove();
+        }
     }
     private Mir2WixWilReader library(Mir2WixWilReader base, String key, int fileIndex) {
         String suffix=fileIndex==0?"":String.valueOf(fileIndex);

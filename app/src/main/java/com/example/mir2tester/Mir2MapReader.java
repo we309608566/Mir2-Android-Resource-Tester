@@ -45,7 +45,7 @@ public final class Mir2MapReader {
             int anim=b.get(off++)&0xff, tick=b.get(off++)&0xff;
             int objectFile=b.get(off++)&0xff, light=b.get(off++)&0xff;
             int backFile=0,middleFile=0;
-            if(stride>=14){backFile=b.get(off++)&0xff;middleFile=b.get(off++)&0xff;off+=stride-14;}
+            if(stride>=14){backFile=b.get(off++);middleFile=b.get(off++);off+=stride-14;}
             else off+=stride-12;
             tiles[x][y]=new Tile(x,y,back,middle,object,door,doorOffset,anim,tick,objectFile,light,backFile,middleFile);
         }

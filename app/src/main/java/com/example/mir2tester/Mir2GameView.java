@@ -23,6 +23,7 @@ public final class Mir2GameView extends View {
     private boolean joystickHeld;
     private long lastFrame;
     private int facing = 4;
+    private long walkStartedAt;
     private float scale = 1f;
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
@@ -150,8 +151,13 @@ public final class Mir2GameView extends View {
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
         float x=cx-24*scale,y=cy-12*scale;
         if(hum!=null) {
-            int frame=(int)((now/200)%4);
-            int index=facing*8+frame;
+            Mir2ActorAnimation.Action action = movement.isActive()
+                    ? Mir2ActorAnimation.Action.WALK : Mir2ActorAnimation.Action.STAND;
+            int frame = Mir2ActorAnimation.frameIndex(now, action, facing,
+                    movement.isActive() ? walkStartedAt : 0L);
+            // The HTML5 ActorSprite uses 600 frames per human appearance.
+            // Appearance 0 is the default base body until character equipment is supplied.
+            int index = 600 * 0 + frame;
             Bitmap b=texture(hum,"hum",index);
             if(b!=null){Mir2WixWilReader.Image info=null;try{info=hum.imageInfo(index);}catch(Exception ignored){}
                 float px=info==null?0:info.px*scale, py=info==null?0:info.py*scale;
@@ -176,10 +182,16 @@ public final class Mir2GameView extends View {
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
             if(e.getX()>getWidth()-100*density && e.getY()<80*density){if(onExit!=null)onExit.run();return true;}
             joyBaseX=112*density;joyBaseY=getHeight()-112*density;joystickHeld=true;joyX=e.getX();joyY=e.getY();
-            movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);invalidate();return true;
+            boolean wasMoving = movement.isActive();
+            movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);
+            if (!wasMoving && movement.isActive()) walkStartedAt=SystemClock.uptimeMillis();
+            invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
-            joyX=e.getX();joyY=e.getY();movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);
+            joyX=e.getX();joyY=e.getY();
+            boolean wasMoving = movement.isActive();
+            movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);
+            if (!wasMoving && movement.isActive()) walkStartedAt=SystemClock.uptimeMillis();
             int dir=movement.direction();if(dir!=Mir2Movement.NONE)facing=dir;invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) {

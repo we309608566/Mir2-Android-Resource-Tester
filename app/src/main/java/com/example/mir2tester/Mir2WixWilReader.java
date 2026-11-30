@@ -42,15 +42,20 @@ public final class Mir2WixWilReader {
         int next=wil.length; for(int i=index+1;i<offsets.length;i++)if(offsets[i]>im.offset){next=offsets[i];break;}
         int span=next-im.offset, p=im.offset+8;
         int[] pixels=new int[im.width*im.height];
-        boolean padded=im.bits==8 && span-8==(((im.width+3)&~3)*im.height);
+        int bytesPerPixel=im.bits==8?1:2;
+        int tightRow=im.width*bytesPerPixel;
+        int alignedRow=(tightRow+3)&~3;
+        int rowStride=(span-8 >= (long)alignedRow*im.height)?alignedRow:tightRow;
+        if(span-8 < (long)tightRow*im.height) throw new IOException("Image pixels exceed record at index "+index);
+        // WIL rows are stored bottom-up; consume each row's padding AFTER its pixels.
         for(int y=im.height-1;y>=0;y--){
-            if(padded)p+=(((im.width+3)&~3)-im.width);
             for(int x=0;x<im.width;x++){
                 int argb;
                 if(im.bits==8){int ci=wil[p++]&255, q=ci*4;int r=rgbaPalette[q]&255,g=rgbaPalette[q+1]&255,bl=rgbaPalette[q+2]&255,a=rgbaPalette[q+3]&255;argb=Color.argb(a,r,g,bl);}
                 else {int v=(wil[p]&255)|((wil[p+1]&255)<<8);p+=2;int r=((v&0xf800)>>8)&255,g=((v&0x07e0)>>3)&255,bl=((v&0x001f)<<3)&255;argb=(r==0&&g==0&&bl==0)?Color.TRANSPARENT:Color.rgb(r,g,bl);}
                 pixels[y*im.width+x]=argb;
             }
+            p += rowStride-tightRow;
         }
         Bitmap bitmap=Bitmap.createBitmap(im.width,im.height,Bitmap.Config.ARGB_8888);
         bitmap.setPixels(pixels,0,im.width,0,0,im.width,im.height); return bitmap;

@@ -39,6 +39,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var permissionRequestLaunched = false
     private var settingsPageLaunched = false
     private var uiAssets: Mir2UiAssets? = null
+    private var uiAssetError: String? = null
 
     companion object {
         private const val SERVER_URL = "http://127.0.0.1:8080"
@@ -86,7 +87,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         if (permissionGatePassed || isFinishing) return
         permissionGatePassed = true
         connection = Mir2Connection(this)
-        uiAssets = try { Mir2UiAssets.load() } catch (e: Exception) { null }
+        uiAssets = try { Mir2UiAssets.load().also { uiAssetError = null } } catch (e: Exception) { uiAssetError = e.message; null }
         showLogin()
         connection.connect(SERVER_URL)
     }
@@ -199,7 +200,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            text = if (assets == null) "未找到 ChrSel / Prguse 原版素材，请检查 mir2/Data" else "正在连接本机游戏服务…"
+            text = if (assets == null) "原版登录素材未加载：${uiAssetError ?: "未知原因"}" else "原版登录素材已加载：${assets.sourceSummary()}\n正在连接本机游戏服务…"
         }
         root.addView(status, LinearLayout.LayoutParams(-1, d(30)))
         setContentView(root)
@@ -215,12 +216,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             setImageBitmap(bitmap)
             scaleType = android.widget.ImageView.ScaleType.FIT_XY
             setBackgroundColor(Color.TRANSPARENT)
-            alpha = 0f
+            alpha = 1f
             setOnTouchListener { view, event ->
                 when (event.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> view.alpha = 1f
-                    android.view.MotionEvent.ACTION_UP -> { view.alpha = 0f; action(); return@setOnTouchListener true }
-                    android.view.MotionEvent.ACTION_CANCEL -> view.alpha = 0f
+                    android.view.MotionEvent.ACTION_DOWN -> view.alpha = 0.72f
+                    android.view.MotionEvent.ACTION_UP -> { view.alpha = 1f; action(); return@setOnTouchListener true }
+                    android.view.MotionEvent.ACTION_CANCEL -> view.alpha = 1f
                 }
                 true
             }

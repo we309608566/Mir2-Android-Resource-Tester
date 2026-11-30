@@ -87,6 +87,10 @@ jobs:
               adb logcat -b all -d -t 5000 > artifacts/logcat-install-failure.txt || true
               exit 1
             fi
+            # The app intentionally requests MANAGE_EXTERNAL_STORAGE for its fixed local /sdcard/mir2 path.
+            # Grant it in the emulator so the smoke test can reach the resource-check screen instead of Settings.
+            adb shell appops set com.example.mir2tester MANAGE_EXTERNAL_STORAGE allow || true
+            adb shell mkdir -p /sdcard/mir2
             adb shell am force-stop com.example.mir2tester
             adb shell am start -n com.example.mir2tester/.MainActivity
             sleep 8

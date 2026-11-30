@@ -40,6 +40,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var settingsPageLaunched = false
     private var uiAssets: Mir2UiAssets? = null
     private var uiAssetError: String? = null
+    private var serverChosen = false
 
     companion object {
         private const val SERVER_URL = "http://127.0.0.1:8080"
@@ -88,8 +89,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         permissionGatePassed = true
         connection = Mir2Connection(this)
         uiAssets = try { Mir2UiAssets.load().also { uiAssetError = null } } catch (e: Exception) { uiAssetError = e.message; null }
-        showLogin()
-        connection.connect(SERVER_URL)
+        showMainMenu()
     }
 
     override fun onResume() {
@@ -144,6 +144,125 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
         root.addView(status, LinearLayout.LayoutParams(-1, dp(42)))
         setContentView(root)
+    }
+
+
+    /** First native entry screen: three choices; only single-player proceeds to account login. */
+    private fun showMainMenu() {
+        val density = resources.displayMetrics.density
+        fun d(v: Int) = (v * density).toInt()
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val bg = try { uiAssets?.chrSel(22) } catch (_: Exception) { null }
+        if (bg != null) frame.background = BitmapDrawable(resources, bg).apply { gravity = Gravity.FILL }
+        val shade = TextView(this).apply {
+            text = "東夷蠻荒"
+            textSize = 30f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("serif", Typeface.BOLD)
+            setTextColor(GOLD)
+            setShadowLayer(5f, 2f, 3f, Color.BLACK)
+        }
+        frame.addView(shade, FrameLayout.LayoutParams(-1, d(72), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(65) })
+        val labels = listOf("单机游戏", "局域网联机", "游戏存档")
+        val actions = listOf<() -> Unit>(
+            { showLogin(); connection.connect(SERVER_URL) },
+            { statusToast("局域网联机入口已保留，当前先完成单机流程") },
+            { statusToast("游戏存档入口已保留，存档功能尚未接入") }
+        )
+        for (i in labels.indices) {
+            val idx = 161 + i
+            val bitmap = try { uiAssets?.prgUse(idx) } catch (_: Exception) { null }
+            val button = FrameLayout(this)
+            if (bitmap != null) {
+                val image = ImageView(this).apply {
+                    setImageBitmap(bitmap)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                }
+                button.addView(image, FrameLayout.LayoutParams(-1, -1))
+            } else {
+                button.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.rgb(66, 48, 30)); setStroke(d(2), GOLD); cornerRadius = d(5).toFloat()
+                }
+            }
+            button.addView(TextView(this).apply {
+                text = labels[i]; textSize = 18f; gravity = Gravity.CENTER
+                setTextColor(Color.rgb(255, 230, 180))
+                typeface = Typeface.create("serif", Typeface.BOLD)
+                setShadowLayer(3f, 1f, 2f, Color.BLACK)
+            }, FrameLayout.LayoutParams(-1, -1))
+            button.setOnTouchListener { v, e ->
+                when (e.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> { v.alpha = 0.72f; v.scaleX = 0.97f; v.scaleY = 0.97f }
+                    android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f; actions[i](); return@setOnTouchListener true }
+                    android.view.MotionEvent.ACTION_CANCEL -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f }
+                }
+                true
+            }
+            val w = bitmap?.width?.coerceIn(170, 280) ?: 230
+            val h = bitmap?.height?.coerceIn(42, 76) ?: 56
+            frame.addView(button, FrameLayout.LayoutParams(d(w), d(h), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = d(205 + i * 82)
+            })
+        }
+        setContentView(frame)
+    }
+
+    private fun statusToast(message: String) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** Official Delphi server-selection stone panel: WMainImages[160], server buttons [161..166]. */
+    private fun showServerSelection() {
+        val density = resources.displayMetrics.density
+        fun d(v: Int) = (v * density).toInt()
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val bg = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
+        if (bg != null) {
+            val image = ImageView(this).apply { setImageBitmap(bg); scaleType = ImageView.ScaleType.FIT_CENTER }
+            frame.addView(image, FrameLayout.LayoutParams(-1, -1))
+        } else {
+            val label = TextView(this).apply {
+                text = "原版选区素材 Prguse[160] 未加载：${uiAssetError ?: "请检查 Prguse.wil/.wix"}"
+                gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f
+            }
+            frame.addView(label, FrameLayout.LayoutParams(-1, -1))
+        }
+        val positions = arrayOf(134 to 102, 236 to 101, 87 to 190, 280 to 190, 134 to 280, 236 to 280)
+        val count = 1 // jootm2 当前服务端只配置一个游戏区
+        for (i in 0 until count) {
+            val bmp = try { uiAssets?.prgUse(161 + i) } catch (_: Exception) { null }
+            val x = positions[i].first
+            val y = positions[i].second
+            val btn = FrameLayout(this)
+            if (bmp != null) btn.addView(ImageView(this).apply {
+                setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_XY
+            }, FrameLayout.LayoutParams(-1, -1))
+            btn.addView(TextView(this).apply {
+                text = "东夷蛮荒一区"; gravity = Gravity.CENTER
+                textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(255, 232, 185)); setShadowLayer(3f, 1f, 2f, Color.BLACK)
+            }, FrameLayout.LayoutParams(-1, -1))
+            btn.setOnTouchListener { v, e ->
+                when (e.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.68f
+                    android.view.MotionEvent.ACTION_UP -> {
+                        v.alpha = 1f
+                        serverChosen = true
+                        statusToast("已选择服务器：东夷蛮荒一区")
+                        connection.send("listCharacters")
+                        return@setOnTouchListener true
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
+                }
+                true
+            }
+            val w = bmp?.width ?: 130
+            val h = bmp?.height ?: 52
+            frame.addView(btn, FrameLayout.LayoutParams(d(w), d(h), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = d(x); topMargin = d(y)
+            })
+        }
+        setContentView(frame)
     }
 
     /** Original Delphi login composition: ChrSel[22] + Prguse[60,61,62,53,64]. */
@@ -386,11 +505,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
             "loginResult" -> {
                 if (message.optBoolean("ok")) {
-                    status.text = "登录成功，获取角色列表…"
-                    connection.send("listCharacters")
+                    status.text = "登录成功，正在加载官方选区…"
+                    showServerSelection()
                 } else status.text = "登录失败：" + message.optString("error", "账号或密码错误")
             }
             "characterList" -> {
+                if (!serverChosen) { showServerSelection(); return@runOnUiThread }
                 characters = message.optJSONArray("characters") ?: JSONArray()
                 if ((0 until characters.length()).none { characters.optJSONObject(it)?.optString("name") == selectedName }) {
                     selectedName = characters.optJSONObject(0)?.optString("name") ?: ""

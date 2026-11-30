@@ -41,9 +41,9 @@ public final class Mir2MapReader {
             int back=b.getShort(off)&0xffff; off+=2;
             int middle=b.getShort(off)&0xffff; off+=2;
             int object=b.getShort(off)&0xffff; off+=2;
-            int door=b.get(off++)&0xff, doorOffset=b.get(off++)&0xff;
-            int anim=b.get(off++)&0xff, tick=b.get(off++)&0xff;
-            int objectFile=b.get(off++)&0xff, light=b.get(off++)&0xff;
+            int door=b.get(off++), doorOffset=b.get(off++);
+            int anim=b.get(off++), tick=b.get(off++);
+            int objectFile=b.get(off++), light=b.get(off++);
             int backFile=0,middleFile=0;
             if(stride>=14){backFile=b.get(off++);middleFile=b.get(off++);off+=stride-14;}
             else off+=stride-12;

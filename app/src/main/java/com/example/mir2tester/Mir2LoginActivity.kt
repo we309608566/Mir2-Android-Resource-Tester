@@ -1,200 +1,268 @@
 package com.example.mir2tester
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
+import android.content.pm.ActivityInfo
 import android.view.Gravity
-import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
+import android.widget.*
+import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * First native client milestone: connect to the local jootm2 server and perform
- * the same login/register JSON exchange as the HTML5 client's LoginScene.
- */
+/** Native implementation of jootm2's account -> character -> notice -> game protocol flow. */
 class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private lateinit var connection: Mir2Connection
+    private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private lateinit var username: EditText
     private lateinit var password: EditText
-    private lateinit var login: Button
-    private lateinit var register: Button
-    private var loginPending = false
+    private var characters = JSONArray()
+    private var selectedName = ""
+    private var pendingName = ""
+    private var pendingAction = "idle"
+    private var account = ""
+    private var secret = ""
+
+    companion object {
+        private const val SERVER_URL = "http://127.0.0.1:8080"
+        private val BG = Color.rgb(25, 21, 16)
+        private val GOLD = Color.rgb(214, 180, 117)
+        private val TEXT = Color.rgb(238, 225, 199)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(20, 17, 13)
-        window.navigationBarColor = Color.rgb(20, 17, 13)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
         connection = Mir2Connection(this)
-        buildLoginUi()
+        showLogin()
+        connection.connect(SERVER_URL)
     }
 
-    private fun buildLoginUi() {
-        val root = LinearLayout(this).apply {
+    private fun base(title: String, subtitle: String) {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(32), dp(20), dp(32), dp(20))
-            setBackgroundColor(Color.rgb(25, 21, 16))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(28), dp(14), dp(28), dp(14))
+            setBackgroundColor(BG)
         }
-        val title = TextView(this).apply {
-            text = "龍"
-            textSize = 66f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("serif", Typeface.BOLD)
-            setTextColor(Color.rgb(190, 151, 83))
+        root.addView(TextView(this).apply {
+            text = title; textSize = 27f; gravity = Gravity.CENTER
+            typeface = Typeface.create("serif", Typeface.BOLD); setTextColor(GOLD)
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(TextView(this).apply {
+            text = subtitle; textSize = 13f; gravity = Gravity.CENTER; setTextColor(TEXT)
+        }, LinearLayout.LayoutParams(-1, dp(28)))
+        status = TextView(this).apply {
+            textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.rgb(205, 185, 150))
         }
-        root.addView(title, lp(-1, dp(84)))
-        root.addView(text("东夷蛮荒", 26f, Color.rgb(231, 207, 159)), lp(-1, dp(42)))
-        root.addView(text("热血传奇", 14f, Color.LTGRAY), lp(-1, dp(32)))
-
-        username = field("账号")
-        password = field("密码").apply {
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_DONE
-        }
-        root.addView(username, lp(-1, dp(50)))
-        root.addView(password, lp(-1, dp(50)))
-
-        status = text("尚未连接。请确认 Termux 服务端已在 8080 端口运行。", 13f, Color.rgb(206, 181, 139))
-        status.gravity = Gravity.CENTER
-        root.addView(status, lp(-1, dp(54)))
-
-        login = actionButton("连接并登录")
-        register = actionButton("注册账号")
-        root.addView(login, lp(-1, dp(48)))
-        root.addView(register, lp(-1, dp(48)))
-        login.setOnClickListener { connectThenLogin(false) }
-        register.setOnClickListener { connectThenLogin(true) }
-
+        root.addView(status, LinearLayout.LayoutParams(-1, dp(42)))
         setContentView(root)
     }
 
-    private fun connectThenLogin(isRegister: Boolean) {
-        val u = username.text.toString().trim()
-        val p = password.text.toString()
-        if (u.isBlank() || p.isBlank()) {
-            toast("请输入账号和密码")
-            return
+    private fun showLogin() {
+        base("龍", "传奇客户端连接")
+        username = edit("账号")
+        password = edit("密码").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        loginPending = !isRegister
-        login.isEnabled = false
-        register.isEnabled = false
-        status.text = "正在连接游戏服务器…"
-        if (connection.connected) {
-            sendCredentials(isRegister)
-        } else {
+        root.addView(username, row())
+        root.addView(password, row())
+        val login = button("登录")
+        val register = button("注册账号")
+        root.addView(login, row()); root.addView(register, row())
+        login.setOnClickListener {
+            account = username.text.toString().trim()
+            secret = password.text.toString()
+            if (account.isBlank() || secret.isBlank()) status.text = "请输入账号和密码"
+            else requestAccount("login")
+        }
+        register.setOnClickListener { showRegisterDialog() }
+        status.text = if (connection.connected) "已连接服务端" else "正在连接本机游戏服务…"
+    }
+
+    private fun showRegisterDialog() {
+        val u = edit("账号（至少 3 位）")
+        val p = edit("密码（至少 4 位）").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val c = edit("确认密码").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(u); addView(p); addView(c)
+        }
+        AlertDialog.Builder(this).setTitle("创建账号").setView(panel)
+            .setPositiveButton("注册") { _, _ ->
+                account = u.text.toString().trim()
+                secret = p.text.toString()
+                if (account.length < 3 || secret.length < 4 || secret != c.text.toString()) {
+                    status.text = "账号或密码格式不正确"
+                } else requestAccount("register")
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun requestAccount(type: String) {
+        pendingAction = type
+        if (connection.connected) sendAccount(type) else {
+            status.text = "正在连接游戏服务…"
             connection.connect(SERVER_URL)
-            pendingRegister = isRegister
         }
     }
 
-    private var pendingRegister = false
+    private fun sendAccount(type: String) {
+        connection.send(type, JSONObject().put("username", account).put("password", secret))
+        status.text = if (type == "register") "正在注册…" else "正在登录…"
+    }
 
-    companion object {
-        // 固定连接本机 Termux jootm2 服务；不向玩家展示或要求填写地址。
-        private const val SERVER_URL = "http://127.0.0.1:8080"
+    private fun showCharacters() {
+        base("选择角色", "选择已有角色，或创建一个新角色")
+        if (characters.length() == 0) {
+            root.addView(TextView(this).apply {
+                text = "当前账号还没有角色"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(TEXT)
+            }, LinearLayout.LayoutParams(-1, dp(70)))
+        }
+        for (i in 0 until characters.length().coerceAtMost(2)) {
+            val c = characters.optJSONObject(i) ?: continue
+            val name = c.optString("name")
+            val job = when (c.optInt("job")) { 0 -> "武士"; 1 -> "魔法师"; else -> "道士" }
+            val sex = if (c.optInt("sex") == 0) "男" else "女"
+            val b = button(name + "   " + job + "/" + sex + "   等级 " + c.optInt("level", 1))
+            root.addView(b, row())
+            b.setOnClickListener { selectedName = name; showCharacters() }
+        }
+        status.text = if (selectedName.isBlank()) "请选择角色" else "已选择：" + selectedName
+        val enter = button("进入游戏")
+        val create = button("创建角色")
+        val refresh = button("刷新角色列表")
+        root.addView(enter, row()); root.addView(create, row()); root.addView(refresh, row())
+        enter.setOnClickListener {
+            if (selectedName.isBlank()) status.text = "请先选择角色"
+            else {
+                pendingName = selectedName
+                connection.send("enterGame", JSONObject().put("name", pendingName))
+                status.text = "正在请求进入游戏…"
+            }
+        }
+        create.setOnClickListener { showCreateDialog() }
+        refresh.setOnClickListener { connection.send("listCharacters"); status.text = "正在刷新…" }
+    }
+
+    private fun showCreateDialog() {
+        val name = edit("角色名称（最多 14 字符）")
+        val job = spinner(listOf("武士", "魔法师", "道士"))
+        val sex = spinner(listOf("男", "女"))
+        val hair = spinner((0..9).map { "发型 " + it })
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8))
+            addView(name); addView(job); addView(sex); addView(hair)
+        }
+        AlertDialog.Builder(this).setTitle("创建角色").setView(panel)
+            .setPositiveButton("确定") { _, _ ->
+                val n = name.text.toString().trim()
+                if (n.isBlank()) status.text = "请输入角色名称"
+                else {
+                    val payload = JSONObject().put("name", n).put("job", job.selectedItemPosition)
+                        .put("sex", sex.selectedItemPosition).put("hair", hair.selectedItemPosition)
+                    connection.send("createCharacter", payload)
+                    status.text = "正在创建角色…"
+                }
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun showNotice(lines: JSONArray) {
+        val message = (0 until lines.length()).joinToString("\n") { lines.optString(it) }
+        AlertDialog.Builder(this).setTitle("游戏公告")
+            .setMessage(message.ifBlank { "欢迎进入游戏" })
+            .setPositiveButton("确定") { _, _ ->
+                connection.send("noticeOk", JSONObject().put("name", pendingName))
+                status.text = "公告已确认，正在进入游戏…"
+            }.setCancelable(false).show()
+    }
+
+    private fun showGame(snapshot: JSONObject) {
+        base("东夷蛮荒", "服务端已返回游戏场景快照")
+        val player = snapshot.optJSONObject("player") ?: JSONObject()
+        val map = snapshot.optJSONObject("map") ?: JSONObject()
+        val nearby = snapshot.optJSONArray("nearby") ?: JSONArray()
+        val detail = TextView(this).apply {
+            textSize = 16f; gravity = Gravity.CENTER; setTextColor(TEXT)
+            text = "角色：" + player.optString("name", pendingName) +
+                "\n地图：" + map.optString("name", "未知") +
+                "\n坐标：" + player.optInt("x") + ", " + player.optInt("y") +
+                "\n周围实体：" + nearby.length() +
+                "\n\n通信流程已跑通；下一阶段接入原生地图与人物渲染。"
+        }
+        root.addView(detail, LinearLayout.LayoutParams(-1, dp(190)))
+        val inspect = button("查看服务端场景数据")
+        root.addView(inspect, row())
+        inspect.setOnClickListener {
+            AlertDialog.Builder(this).setTitle("enterGame 快照")
+                .setMessage(snapshot.toString(2)).setPositiveButton("关闭", null).show()
+        }
     }
 
     override fun onConnected() = runOnUiThread {
-        status.text = "WebSocket 已连接，正在发送请求…"
-        sendCredentials(pendingRegister)
-    }
-
-    private fun sendCredentials(isRegister: Boolean) {
-        val data = JSONObject().put("username", username.text.toString().trim())
-            .put("password", password.text.toString())
-        val sent = connection.send(if (isRegister) "register" else "login", data)
-        if (!sent) {
-            status.text = "连接尚未就绪，请重试。"
-            setButtonsEnabled(true)
-        }
+        status.text = "WebSocket 已连接"
+        val action = pendingAction
+        pendingAction = "idle"
+        if (action != "idle") sendAccount(action)
     }
 
     override fun onMessage(message: JSONObject) = runOnUiThread {
         when (message.optString("type")) {
             "registerResult" -> {
-                if (message.optBoolean("ok")) {
-                    status.text = "注册成功，正在自动登录…"
-                    sendCredentials(false)
-                } else {
-                    status.text = "注册失败：${message.optString("error", "未知错误")}"
-                    setButtonsEnabled(true)
-                }
+                if (message.optBoolean("ok")) sendAccount("login")
+                else status.text = "注册失败：" + message.optString("error", "未知错误")
             }
             "loginResult" -> {
                 if (message.optBoolean("ok")) {
-                    status.text = "登录成功。正在请求角色列表…"
+                    status.text = "登录成功，获取角色列表…"
                     connection.send("listCharacters")
-                    toast("登录成功")
-                } else {
-                    status.text = "登录失败：${message.optString("error", "账号或密码错误")}"
-                    setButtonsEnabled(true)
-                }
+                } else status.text = "登录失败：" + message.optString("error", "账号或密码错误")
             }
             "characterList" -> {
-                val chars = message.optJSONArray("characters")
-                status.text = "已连接服务端，角色列表已返回（${chars?.length() ?: 0} 个角色）。下一阶段接入原生选角/创建/进入游戏。"
-                setButtonsEnabled(true)
+                characters = message.optJSONArray("characters") ?: JSONArray()
+                if ((0 until characters.length()).none { characters.optJSONObject(it)?.optString("name") == selectedName }) {
+                    selectedName = characters.optJSONObject(0)?.optString("name") ?: ""
+                }
+                showCharacters()
             }
-            else -> status.text = "收到服务端消息：${message.optString("type")}"
+            "createCharacterResult" -> {
+                status.text = if (message.optBoolean("ok")) "创建成功，刷新列表…" else "创建失败：" + message.optString("error")
+                connection.send("listCharacters")
+            }
+            "deleteCharacterResult" -> connection.send("listCharacters")
+            "enterGameResult" -> if (!message.optBoolean("ok)) status.text = "进入游戏失败：" + message.optString("error")
+            "notice" -> showNotice(message.optJSONArray("lines") ?: JSONArray())
+            "enterGame" -> showGame(message)
+            "systemMessage" -> status.text = message.optString("message")
         }
     }
 
-    override fun onDisconnected(reason: String) = runOnUiThread {
-        status.text = "连接断开：$reason"
-        setButtonsEnabled(true)
-    }
+    override fun onDisconnected(reason: String) = runOnUiThread { status.text = "连接断开：" + reason }
+    override fun onError(reason: String) = runOnUiThread { status.text = "连接失败：" + reason }
 
-    override fun onError(reason: String) = runOnUiThread {
-        status.text = "连接失败：$reason"
-        setButtonsEnabled(true)
+    private fun edit(hintText: String) = EditText(this).apply {
+        hint = hintText; setHintTextColor(Color.GRAY); setTextColor(Color.WHITE)
+        textSize = 15f; setSingleLine(true); setPadding(dp(12), 0, dp(12), 0)
+        setBackgroundColor(Color.rgb(53, 45, 34))
     }
-
-    private fun setButtonsEnabled(enabled: Boolean) {
-        login.isEnabled = enabled
-        register.isEnabled = enabled
+    private fun button(label: String) = Button(this).apply {
+        text = label; textSize = 15f; setTextColor(TEXT); setBackgroundColor(Color.rgb(89, 64, 34))
     }
+    private fun spinner(values: List<String>) = Spinner(this).apply {
+        adapter = ArrayAdapter(this@Mir2LoginActivity, android.R.layout.simple_spinner_dropdown_item, values)
+    }
+    private fun row() = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(7) }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
         connection.close()
         super.onDestroy()
     }
-
-    private fun field(hintText: String) = EditText(this).apply {
-        hint = hintText
-        setHintTextColor(Color.GRAY)
-        setTextColor(Color.WHITE)
-        textSize = 15f
-        setSingleLine(true)
-        setPadding(dp(12), 0, dp(12), 0)
-        setBackgroundColor(Color.rgb(53, 45, 34))
-    }
-
-    private fun text(value: String, size: Float, color: Int) = TextView(this).apply {
-        text = value
-        textSize = size
-        setTextColor(color)
-        gravity = Gravity.CENTER
-        typeface = Typeface.create("serif", Typeface.NORMAL)
-    }
-
-    private fun actionButton(label: String) = Button(this).apply {
-        text = label
-        textSize = 16f
-        setTextColor(Color.rgb(255, 232, 190))
-        setBackgroundColor(Color.rgb(89, 64, 34))
-    }
-
-    private fun lp(width: Int, height: Int) = LinearLayout.LayoutParams(width, height).apply {
-        bottomMargin = dp(9)
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
 }

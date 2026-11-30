@@ -11,6 +11,11 @@ import android.provider.Settings
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import java.io.File
 import android.content.pm.ActivityInfo
 import android.view.Gravity
 import android.widget.*
@@ -33,6 +38,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var permissionGatePassed = false
     private var permissionRequestLaunched = false
     private var settingsPageLaunched = false
+    private var uiAssets: Mir2UiAssets? = null
 
     companion object {
         private const val SERVER_URL = "http://127.0.0.1:8080"
@@ -80,6 +86,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         if (permissionGatePassed || isFinishing) return
         permissionGatePassed = true
         connection = Mir2Connection(this)
+        uiAssets = try { Mir2UiAssets.load() } catch (e: Exception) { null }
         showLogin()
         connection.connect(SERVER_URL)
     }
@@ -138,25 +145,96 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         setContentView(root)
     }
 
+    /** Original Delphi login composition: ChrSel[22] + Prguse[60,61,62,53,64]. */
     private fun showLogin() {
-        base("龍", "传奇客户端连接")
-        username = edit("账号")
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+            setBackgroundColor(Color.BLACK)
+        }
+        val assets = uiAssets
+        if (assets != null) {
+            try {
+                val bg = assets.chrSel(22)
+                if (bg != null) {
+                    val drawable = BitmapDrawable(resources, bg)
+                    drawable.gravity = Gravity.FILL
+                    root.background = drawable
+                }
+            } catch (_: Exception) { }
+        }
+        val panel = FrameLayout(this)
+        val panelBg = try { assets?.prgUse(60) } catch (_: Exception) { null }
+        if (panelBg != null) panel.background = BitmapDrawable(resources, panelBg)
+        val density = resources.displayMetrics.density
+        fun d(v: Int) = (v * density).toInt()
+        username = edit("账号").apply {
+            textSize = 12f
+            setPadding(d(3), 0, d(3), 0)
+            setBackgroundColor(Color.BLACK)
+        }
         password = edit("密码").apply {
+            textSize = 12f
+            setPadding(d(3), 0, d(3), 0)
+            setBackgroundColor(Color.BLACK)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        root.addView(username, row())
-        root.addView(password, row())
-        val login = button("登录")
-        val register = button("注册账号")
-        root.addView(login, row()); root.addView(register, row())
-        login.setOnClickListener {
-            account = username.text.toString().trim()
-            secret = password.text.toString()
-            if (account.isBlank() || secret.isBlank()) status.text = "请输入账号和密码"
-            else requestAccount("login")
+        panel.addView(username, FrameLayout.LayoutParams(d(137), d(18), Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = d(98); topMargin = d(86)
+        })
+        panel.addView(password, FrameLayout.LayoutParams(d(137), d(18), Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = d(98); topMargin = d(118)
+        })
+        username.setOnEditorActionListener { _, _, _ -> password.requestFocus(); true }
+        password.setOnEditorActionListener { _, _, _ -> submitLogin(); true }
+        addOriginalButton(panel, assets, 62, 171, 165) { submitLogin() }
+        addOriginalButton(panel, assets, 61, 24, 207) { showRegisterDialog() }
+        addOriginalButton(panel, assets, 53, 111, 207) {
+            status.text = "原版改密窗口资源已识别，改密协议尚未由服务端开放"
         }
-        register.setOnClickListener { showRegisterDialog() }
-        status.text = if (connection.connected) "已连接服务端" else "正在连接本机游戏服务…"
+        addOriginalButton(panel, assets, 64, 252, 28) { finish() }
+        root.addView(panel, LinearLayout.LayoutParams(d(296), d(254)))
+        status = TextView(this).apply {
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            text = if (assets == null) "未找到 ChrSel / Prguse 原版素材，请检查 mir2/Data" else "正在连接本机游戏服务…"
+        }
+        root.addView(status, LinearLayout.LayoutParams(-1, d(30)))
+        setContentView(root)
+    }
+
+    private fun addOriginalButton(
+        panel: FrameLayout, assets: Mir2UiAssets?, imageIndex: Int, x: Int, y: Int, action: () -> Unit
+    ) {
+        val bitmap = try { assets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
+        val density = resources.displayMetrics.density
+        fun d(v: Int) = (v * density).toInt()
+        val button = ImageButton(this).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageButton.ScaleType.FIT_XY
+            setBackgroundColor(Color.TRANSPARENT)
+            alpha = 0f
+            setOnTouchListener { view, event ->
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> view.alpha = 1f
+                    android.view.MotionEvent.ACTION_UP -> { view.alpha = 0f; action(); return@setOnTouchListener true }
+                    android.view.MotionEvent.ACTION_CANCEL -> view.alpha = 0f
+                }
+                true
+            }
+        }
+        panel.addView(button, FrameLayout.LayoutParams(d(bitmap.width), d(bitmap.height), Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = d(x); topMargin = d(y)
+        })
+    }
+
+    private fun submitLogin() {
+        account = username.text.toString().trim()
+        secret = password.text.toString()
+        if (account.isBlank() || secret.isBlank()) status.text = "请输入账号和密码"
+        else requestAccount("login")
     }
 
     private fun showRegisterDialog() {

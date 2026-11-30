@@ -1,0 +1,190 @@
+package com.example.mir2tester;
+
+import android.content.Context;
+import android.graphics.*;
+import android.view.*;
+import android.os.SystemClock;
+import androidx.documentfile.provider.DocumentFile;
+import java.io.*;
+import java.util.*;
+
+/** Native Canvas map viewport with local WIL textures, player sprite and continuous touch joystick. */
+public final class Mir2GameView extends View {
+    private final DocumentFile root;
+    private final Runnable onExit;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Mir2Movement movement = new Mir2Movement();
+    private Mir2MapReader.MapData map;
+    private Mir2WixWilReader tiles, smtiles, objects, hum;
+    private final Map<String, Bitmap> cache = new HashMap<>();
+    private final Map<String, Mir2WixWilReader> libraries = new HashMap<>();
+    private String status = "正在读取本地传奇资源…";
+    private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
+    private boolean joystickHeld;
+    private long lastFrame;
+    private int facing = 4;
+    private float scale = 1f;
+
+    public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
+        super(context);
+        this.root = root;
+        this.onExit = onExit;
+        setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        setFocusable(true);
+        loadResources();
+    }
+
+    private void loadResources() {
+        try {
+            List<DocumentFile> files = new ArrayList<>();
+            collect(root, files, 0);
+            DocumentFile mapFile = find(files, "0.map");
+            if (mapFile == null) {
+                for (DocumentFile f : files) if (f.getName()!=null && f.getName().toLowerCase(Locale.ROOT).endsWith(".map")) { mapFile=f; break; }
+            }
+            if (mapFile == null) throw new IOException("没有找到 Map/0.map 或其他 .map 文件");
+            try (InputStream in = getContext().getContentResolver().openInputStream(mapFile.getUri())) {
+                if (in == null) throw new IOException("无法打开 " + mapFile.getName());
+                map = Mir2MapReader.read(in, 64L*1024*1024);
+            }
+            playerX = map.width / 2f;
+            playerY = map.height / 2f;
+            tiles = openLibrary(files, "tiles");
+            smtiles = openLibrary(files, "smtiles");
+            objects = openLibrary(files, "objects");
+            hum = openLibrary(files, "hum");
+            status = "地图 " + map.width + "×" + map.height + " · MAP " + map.bytesPerTile + " bytes/tile"
+                    + " · tiles " + (tiles!=null) + " · smtiles " + (smtiles!=null)
+                    + " · objects " + (objects!=null) + " · hum " + (hum!=null);
+        } catch (Exception e) {
+            status = "资源加载失败：" + e.getMessage();
+        }
+        invalidate();
+    }
+
+    private static void collect(DocumentFile dir, List<DocumentFile> out, int depth) {
+        if (dir==null || depth>6 || !dir.isDirectory()) return;
+        for (DocumentFile f : dir.listFiles()) {
+            if (f.isDirectory()) collect(f,out,depth+1);
+            else out.add(f);
+        }
+    }
+    private static DocumentFile find(List<DocumentFile> files, String name) {
+        for (DocumentFile f:files) if (name.equalsIgnoreCase(f.getName())) return f;
+        return null;
+    }
+    private Mir2WixWilReader openLibrary(List<DocumentFile> files, String key) {
+        String wixName=key+".wix", wilName=key+".wil";
+        DocumentFile wix=find(files,wixName), wil=find(files,wilName);
+        if (wix==null || wil==null) return null;
+        try {
+            byte[] ix=readAll(wix,32*1024*1024), data=readAll(wil,256*1024*1024);
+            Mir2WixWilReader lib=Mir2WixWilReader.open(ix,data,Mir2Palette.rgba());
+            libraries.put(key,lib);
+            return lib;
+        } catch(Exception e) { status=key+" 素材库读取失败："+e.getMessage(); return null; }
+    }
+    private byte[] readAll(DocumentFile f,long limit) throws IOException {
+        try(InputStream in=getContext().getContentResolver().openInputStream(f.getUri()); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+            if(in==null)throw new IOException("无法打开 "+f.getName());
+            byte[] buf=new byte[65536]; int n;
+            while((n=in.read(buf))!=-1){if((long)out.size()+n>limit)throw new IOException(f.getName()+" 超过读取上限");out.write(buf,0,n);}
+            return out.toByteArray();
+        }
+    }
+    private Bitmap texture(Mir2WixWilReader lib,String key,int index) {
+        if(lib==null || index<0) return null;
+        String cacheKey=key+":"+index;
+        if(cache.containsKey(cacheKey)) return cache.get(cacheKey);
+        try { Bitmap b=lib.decode(index); if(b!=null)cache.put(cacheKey,b); return b; }
+        catch(Exception ignored){cache.put(cacheKey,null);return null;}
+    }
+    private void drawLayer(Canvas c, Mir2WixWilReader lib, String key, int gx, int gy, int index, int fileIndex, float left, float top, boolean bottomAlign) {
+        if(index<0)return;
+        String suffix=fileIndex==0?"":String.valueOf(fileIndex);
+        Mir2WixWilReader target= suffix.isEmpty()?lib:libraries.get(key+suffix);
+        Bitmap b=texture(target,key+suffix,index);
+        if(b==null)return;
+        float y=bottomAlign?top+32*scale-b.getHeight()*scale:top;
+        c.drawBitmap(b,null,new RectF(left,y,left+b.getWidth()*scale,y+b.getHeight()*scale),paint);
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        long now=SystemClock.uptimeMillis();
+        if(lastFrame==0)lastFrame=now;
+        float dt=Math.min(0.05f,(now-lastFrame)/1000f); lastFrame=now;
+        if(map!=null && movement.isActive()) {
+            float nx=playerX+movement.getScreenVelocityX(2.8f)*dt;
+            float ny=playerY+movement.getScreenVelocityY(2.8f)*dt;
+            Mir2MapReader.Tile target=map.at(Math.round(nx),Math.round(ny));
+            if(target!=null && target.canStand){playerX=nx;playerY=ny;}
+            postInvalidateOnAnimation();
+        }
+        canvas.drawColor(Color.rgb(25,32,24));
+        scale=Math.min(getWidth()/800f,getHeight()/480f);
+        float tw=48*scale, th=32*scale;
+        float cx=getWidth()/2f, cy=getHeight()*0.43f;
+        if(map!=null) {
+            int radiusX=(int)(getWidth()/tw/2)+2, radiusY=(int)(getHeight()/th/2)+3;
+            int left=Math.max(0,(int)playerX-radiusX), right=Math.min(map.width-1,(int)playerX+radiusX);
+            int top=Math.max(0,(int)playerY-radiusY), bottom=Math.min(map.height-1,(int)playerY+radiusY);
+            for(int layer=0;layer<3;layer++) {
+                for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+                    Mir2MapReader.Tile t=map.at(x,y);
+                    float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
+                    if(layer==0 && (x&1)==0 && (y&1)==0) drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
+                    if(layer==1) drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
+                    if(layer==2) drawLayer(canvas,objects,"objects",x,y,t.object,t.objectFile,sx,sy,true);
+                }
+            }
+            drawPlayer(canvas,cx,cy,tw,th,now);
+        }
+        drawJoystick(canvas);
+        paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);
+        canvas.drawText(status,16,getHeight()-16,paint);
+        paint.setColor(0xFFE8D2A0);paint.setTextSize(16*getResources().getDisplayMetrics().density);
+        canvas.drawText("返回",getWidth()-72,42,paint);
+    }
+
+    private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
+        float x=cx-24*scale,y=cy-12*scale;
+        if(hum!=null) {
+            int frame=(int)((now/200)%4);
+            int index=facing*8+frame;
+            Bitmap b=texture(hum,"hum",index);
+            if(b!=null){Mir2WixWilReader.Image info=null;try{info=hum.imageInfo(index);}catch(Exception ignored){}
+                float px=info==null?0:info.px*scale, py=info==null?0:info.py*scale;
+                c.drawBitmap(b,x+px,y+py,null);return;}
+        }
+        paint.setColor(Color.rgb(244,205,120));paint.setStyle(Paint.Style.FILL);
+        c.drawCircle(cx,cy,9*scale,paint);
+        paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",cx-5*scale,cy+4*scale,paint);
+    }
+    private void drawJoystick(Canvas c) {
+        float bx=joyBaseX>0?joyBaseX:112*getResources().getDisplayMetrics().density;
+        float by=joyBaseY>0?joyBaseY:getHeight()-112*getResources().getDisplayMetrics().density;
+        float radius=58*getResources().getDisplayMetrics().density;
+        paint.setStyle(Paint.Style.FILL);paint.setColor(0x55333333);c.drawCircle(bx,by,radius,paint);
+        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xAAE8D2A0);c.drawCircle(bx,by,radius,paint);
+        float kx=joystickHeld?joyX:bx, ky=joystickHeld?joyY:by;
+        paint.setStyle(Paint.Style.FILL);paint.setColor(0xBBE8D2A0);c.drawCircle(kx,ky,22*getResources().getDisplayMetrics().density,paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+    @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+        float density=getResources().getDisplayMetrics().density;
+        if(e.getAction()==MotionEvent.ACTION_DOWN) {
+            if(e.getX()>getWidth()-100*density && e.getY()<80*density){if(onExit!=null)onExit.run();return true;}
+            joyBaseX=112*density;joyBaseY=getHeight()-112*density;joystickHeld=true;joyX=e.getX();joyY=e.getY();
+            movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);invalidate();return true;
+        }
+        if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
+            joyX=e.getX();joyY=e.getY();movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);
+            int dir=movement.direction();if(dir!=Mir2Movement.NONE)facing=dir;invalidate();return true;
+        }
+        if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) {
+            joystickHeld=false;movement.release();invalidate();return true;
+        }
+        return true;
+    }
+}

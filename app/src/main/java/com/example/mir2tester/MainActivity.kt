@@ -216,7 +216,7 @@ class MainActivity : Activity() {
                 }
                 gameView.invalidate()
             }
-            "enterGame" -> { gameView.screen = Screen.GAME; gameView.invalidate() }
+            "enterGame" -> {\n                val selectedRoot = root\n                if (selectedRoot == null) showNotice("资源目录未选择", "请先选择 mir2 目录。")\n                else startActivity(Intent(this, Mir2GameActivity::class.java).setData(selectedRoot.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))\n            }
             "save", "load" -> showNotice(if (action == "save") "存档" else "读档", "当前版本只预留入口，尚未写入或读取真实角色存档。")
             "back" -> {
                 gameView.screen = when (gameView.screen) {

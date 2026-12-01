@@ -20,6 +20,7 @@ import android.widget.ImageButton
 import java.io.File
 import android.content.pm.ActivityInfo
 import android.view.Gravity
+import android.util.TypedValue
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -204,7 +205,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
             canvas.addView(TextView(this).apply {
                 text = "选择游戏模式"
-                textSize = 23f * textScale
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 23f * scale)
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("serif", Typeface.BOLD)
                 setTextColor(GOLD)
@@ -232,7 +233,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }
                 button.addView(TextView(this).apply {
                     text = labels[i]
-                    textSize = 17f * textScale
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 17f * scale)
                     gravity = Gravity.CENTER
                     setTextColor(Color.rgb(255, 230, 180))
                     typeface = Typeface.create("serif", Typeface.BOLD)
@@ -383,7 +384,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }, FrameLayout.LayoutParams(-1, -1))
                 button.addView(TextView(this).apply {
                     text = "东夷蛮荒一区"; gravity = Gravity.CENTER
-                    textSize = 16f * scale; typeface = Typeface.DEFAULT_BOLD
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 16f * scale); typeface = Typeface.DEFAULT_BOLD
                     setTextColor(Color.rgb(255, 232, 185)); setShadowLayer(3f * scale, scale, 2f * scale, Color.BLACK)
                 }, FrameLayout.LayoutParams(-1, -1))
                 button.setOnTouchListener { v, e ->
@@ -622,7 +623,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 canvas.addView(TextView(this).apply {
                     text = name + "  " + (if (job == 0) "战士" else if (job == 1) "法师" else "道士") +
                             "  " + (if (sex == 0) "男" else "女") + "  Lv." + character.optInt("level", 1)
-                    textSize = 14f * textScale
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 14f * scale)
                     gravity = Gravity.CENTER
                     setTextColor(if (selected) Color.rgb(255, 226, 157) else Color.WHITE)
                     typeface = Typeface.DEFAULT_BOLD
@@ -806,7 +807,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             })
 
             val name = edit("角色名称").apply {
-                textSize = 10f
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 10f * scale)
                 setPadding(pxX(2), 0, pxX(2), 0)
                 setBackgroundColor(Color.BLACK)
                 setTextColor(Color.WHITE)
@@ -913,7 +914,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 .ifBlank { "欢迎进入游戏" }
             canvas.addView(TextView(this).apply {
                 text = message
-                textSize = 13f
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 13f * scale)
                 gravity = Gravity.TOP or Gravity.LEFT
                 setTextColor(Color.WHITE)
                 setShadowLayer(2f, 1f, 1f, Color.BLACK)

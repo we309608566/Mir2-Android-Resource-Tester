@@ -26,6 +26,26 @@ public class Mir2MapReaderTest {
         Mir2MapReader.Tile t=Mir2MapReader.decode(fixture(14)).at(0,0);
         assertEquals(2,t.backFile); assertEquals(3,t.middleFile);
     }
+    @Test public void middleTileFlagDoesNotBlockMovement() throws Exception {
+        byte[] data=fixture(12);
+        ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        b.putShort(52,(short)1); b.putShort(54,(short)0x8002); b.putShort(56,(short)3);
+        data[58]=0; data[59]=0;
+        assertTrue(Mir2MapReader.decode(data).at(0,0).canStand);
+    }
+    @Test public void closedDoorBlocksAndOpenDoorAddsDoorFrameOffset() throws Exception {
+        byte[] data=fixture(12);
+        ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        b.putShort(52,(short)1); b.putShort(54,(short)2); b.putShort(56,(short)3);
+        data[58]=(byte)0x81; data[59]=2;
+        Mir2MapReader.Tile closed=Mir2MapReader.decode(data).at(0,0);
+        assertFalse(closed.canStand);
+        data[59]=(byte)0x82;
+        Mir2MapReader.Tile open=Mir2MapReader.decode(data).at(0,0);
+        assertTrue(open.canStand);
+        assertEquals(2,open.doorImageOffset);
+    }
+
     @Test public void rejectsTruncatedMap() {
         try { Mir2MapReader.decode(new byte[51]); fail("expected IOException"); }
         catch(java.io.IOException expected) { assertTrue(expected.getMessage().contains("52")); }

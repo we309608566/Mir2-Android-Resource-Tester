@@ -32,3 +32,15 @@ A successful Gradle build is only a build check. Phase 1 is not accepted until a
 ## Current baseline findings
 
 The existing tester has an Android/Kotlin shell, a WIX/WIL reader, and an original-art login/zone UI path. However, the current login path opens a WebSocket to localhost:8080, the legacy canvas prototype draws placeholder scenes, and the manifest references a game activity that must be verified/implemented. The first code change therefore replaces the phase-1 account/character handshake with an offline simulator before expanding the renderer. Renderer work must follow the original MIR2 source's map coordinate, tile ordering, camera, and movement rules; improve the Android implementation where needed without substituting a stretched background or placeholder map.
+
+
+## Implemented in the current phase-one branch
+
+- Account, registration, character list/create/delete, and notice/entry responses now run through an in-memory simulator. The login UI no longer calls localhost or opens a WebSocket.
+- The existing native game viewport now converts screen joystick vectors to isometric map-axis movement, supports inner-ring walking and outer-ring running, and selects matching walk/run animation actions.
+- Map tile placement uses the 48x32 isometric projection, draws every ground cell, and orders foreground objects along x+y depth diagonals. Camera bounds are clamped so the visible map region is kept inside the map where map dimensions permit.
+- Added JVM tests for walk/run thresholds and joystick-to-isometric coordinate conversion.
+
+## Known verification work still required
+
+The Android CI build and emulator smoke workflow must pass on this branch. The renderer must then be exercised against the user's complete 10th-anniversary client files on a real device/emulator. In particular, validate map tile library naming/index mapping, character appearance selection, gate animation, all eight directions, walk/run transition, and camera behavior at all map edges. These source changes are implementation progress, not visual acceptance.

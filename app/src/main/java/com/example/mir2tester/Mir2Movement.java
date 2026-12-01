@@ -1,6 +1,6 @@
 package com.example.mir2tester;
 
-/** Touch-independent 8-way movement controller; coordinates follow classic 48x32 isometric tiles. */
+/** Touch-independent joystick intent mapped to Delphi's eight discrete map directions. */
 public final class Mir2Movement {
     public static final int NONE=-1;
     private float axisX,axisY;
@@ -17,11 +17,8 @@ public final class Mir2Movement {
     public float getSpeed(float walkSpeed,float runSpeed){return isRunning()?runSpeed:walkSpeed;}
     /** Eight directions: 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW. */
     public int direction(){if(!active)return NONE;double a=Math.atan2(axisY,axisX);int d=(int)Math.round(a/(Math.PI/4));return (d+2+8)%8;}
-    /** Convert screen-space joystick intent into isometric map-axis velocity. */
-    public float getMapVelocityX(float speed){return (axisX+axisY)*0.5f*speed;}
-    public float getMapVelocityY(float speed){return (axisY-axisX)*0.5f*speed;}
-    public float getScreenVelocityX(float speed){return axisX*speed;}
-    public float getScreenVelocityY(float speed){return axisY*speed;}
-    public int tileDeltaX(){if(!active)return 0;return axisX>0.25f?1:axisX< -0.25f?-1:0;}
-    public int tileDeltaY(){if(!active)return 0;return axisY>0.25f?1:axisY< -0.25f?-1:0;}
+    /** Delphi GetNextPosXY / GetNextRunXY: walk advances one tile, run advances two. */
+    public int stepTiles(){return isRunning()?2:1;}
+    public int deltaX(){switch(direction()){case 1:case 2:case 3:return 1;case 5:case 6:case 7:return -1;default:return 0;}}
+    public int deltaY(){switch(direction()){case 3:case 4:case 5:return 1;case 0:case 1:case 7:return -1;default:return 0;}}
 }

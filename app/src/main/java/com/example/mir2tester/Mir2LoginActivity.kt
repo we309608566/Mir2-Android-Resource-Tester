@@ -568,7 +568,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 val sex = character.optInt("sex").coerceIn(0, 1)
                 val isSelected = name == selectedName
                 val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-                val frameBase = (if (isSelected) 40 else 60) + job * 40 + sex * 120
+                val frameBase = (if (isSelected) 60 else 40) + job * 40 + sex * 120
                 try { image.setImageBitmap(uiAssets?.chrSel(frameBase)) } catch (_: Exception) { }
                 canvas.addView(image, FrameLayout.LayoutParams(px(230), px(285), Gravity.TOP or Gravity.LEFT).apply {
                     leftMargin = px(left)
@@ -600,7 +600,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 })
                 if (isSelected) {
                     selectedImage = image
-                    selectedBase = 40 + job * 40 + sex * 120
+                    selectedBase = 60 + job * 40 + sex * 120
                 }
             }
 
@@ -615,23 +615,28 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 topMargin = px(455)
             })
 
-            val controls = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            fun control(label: String, action: () -> Unit) {
-                controls.addView(Button(this).apply {
-                    text = label
-                    textSize = 13f * scale
-                    setTextColor(TEXT)
-                    setBackgroundColor(Color.rgb(82, 59, 34))
+            // Original FState.pas: DscStart=68, DscNewChr=69, DscEraseChr=70.
+            fun originalControl(imageIndex: Int, x: Int, y: Int, action: () -> Unit) {
+                val bitmap = try { uiAssets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
+                val control = ImageButton(this).apply {
+                    setImageBitmap(bitmap)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                    setBackgroundColor(Color.TRANSPARENT)
+                    contentDescription = when (imageIndex) {
+                        68 -> "开始"
+                        69 -> "创建人物"
+                        70 -> "删除人物"
+                        else -> "原版按钮"
+                    }
                     setOnClickListener { action() }
-                }, LinearLayout.LayoutParams(px(145), px(44)).apply {
-                    leftMargin = px(5)
-                    rightMargin = px(5)
+                }
+                canvas.addView(control, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(x)
+                    topMargin = px(y)
                 })
             }
-            control("进入游戏") {
+            originalControl(68, 385, 456) {
                 if (selectedName.isBlank()) status.text = "请先创建并选择角色"
                 else {
                     pendingName = selectedName
@@ -639,8 +644,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     status.text = "正在请求进入游戏…"
                 }
             }
-            control("创建角色") { showCreateDialog() }
-            control("删除角色") {
+            originalControl(69, 348, 486) { showCreateDialog() }
+            originalControl(70, 347, 506) {
                 if (selectedName.isBlank()) status.text = "请先选择要删除的角色"
                 else AlertDialog.Builder(this).setTitle("删除角色")
                     .setMessage("确定删除角色 " + selectedName + " 吗？此操作不可恢复。")
@@ -649,13 +654,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                         status.text = "正在删除角色…"
                         selectedName = ""
                     }.setNegativeButton("取消", null).show()
-            }
-            control("刷新") {
-                connection.send("listCharacters")
-                status.text = "正在刷新角色列表…"
-            }
-            canvas.addView(controls, FrameLayout.LayoutParams(-2, px(50), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = px(18)
+            }                bottomMargin = px(18)
             })
 
             if (selectedImage != null) {

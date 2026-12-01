@@ -505,48 +505,172 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         status.text = if (type == "register") "正在注册…" else "正在登录…"
     }
 
+    private val characterAnimHandler = Handler(Looper.getMainLooper())
+    private var characterAnimTask: Runnable? = null
+
+    /** Native port of TSelectChrScene.PlayScene: Main[65], ChrSel character frame ranges and two slots. */
     private fun showCharacters() {
-        base("选择角色", "选择已有角色，或创建一个新角色")
-        if (characters.length() == 0) {
-            root.addView(TextView(this).apply {
-                text = "当前账号还没有角色"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(TEXT)
-            }, LinearLayout.LayoutParams(-1, dp(70)))
-        }
-        for (i in 0 until characters.length().coerceAtMost(2)) {
-            val c = characters.optJSONObject(i) ?: continue
-            val name = c.optString("name")
-            val job = when (c.optInt("job")) { 0 -> "武士"; 1 -> "魔法师"; else -> "道士" }
-            val sex = if (c.optInt("sex") == 0) "男" else "女"
-            val b = button(name + "   " + job + "/" + sex + "   等级 " + c.optInt("level", 1))
-            root.addView(b, row())
-            b.setOnClickListener { selectedName = name; showCharacters() }
-        }
-        status.text = if (selectedName.isBlank()) "请选择角色" else "已选择：" + selectedName
-        val enter = button("进入游戏")
-        val create = button("创建角色")
-        val delete = button("删除所选角色")
-        val refresh = button("刷新角色列表")
-        root.addView(enter, row()); root.addView(create, row()); root.addView(delete, row()); root.addView(refresh, row())
-        enter.setOnClickListener {
-            if (selectedName.isBlank()) status.text = "请先选择角色"
-            else {
-                pendingName = selectedName
-                connection.send("enterGame", JSONObject().put("name", pendingName))
-                status.text = "正在请求进入游戏…"
+        characterAnimTask?.let { characterAnimHandler.removeCallbacks(it) }
+        characterAnimTask = null
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        setContentView(frame)
+        frame.post {
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            fun px(v: Int) = (v * scale).toInt()
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+
+            val background = try { uiAssets?.main(65) } catch (_: Exception) { null }
+            if (background != null) {
+                canvas.addView(ImageView(this).apply {
+                    setImageBitmap(background)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(-1, -1))
+            } else {
+                canvas.setBackgroundColor(Color.rgb(25, 21, 16))
+            }
+
+            canvas.addView(TextView(this).apply {
+                text = "选择角色"
+                textSize = 25f * scale
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("serif", Typeface.BOLD)
+                setTextColor(GOLD)
+                setShadowLayer(4f * scale, scale, 2f * scale, Color.BLACK)
+            }, FrameLayout.LayoutParams(px(300), px(48), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = px(12)
+            })
+
+            val slots = (0..1).map { characters.optJSONObject(it) }
+            var selectedImage: ImageView? = null
+            var selectedBase = 0
+            for (slot in 0..1) {
+                val character = slots[slot]
+                val left = if (slot == 0) 55 else 425
+                if (character == null) {
+                    canvas.addView(TextView(this).apply {
+                        text = "空角色槽"
+                        textSize = 17f * scale
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.LTGRAY)
+                    }, FrameLayout.LayoutParams(px(250), px(230), Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = px(left)
+                        topMargin = px(175)
+                    })
+                    continue
+                }
+
+                val name = character.optString("name")
+                val job = character.optInt("job").coerceIn(0, 2)
+                val sex = character.optInt("sex").coerceIn(0, 1)
+                val isSelected = name == selectedName
+                val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+                val frameBase = (if (isSelected) 40 else 60) + job * 40 + sex * 120
+                try { image.setImageBitmap(uiAssets?.chrSel(frameBase)) } catch (_: Exception) { }
+                canvas.addView(image, FrameLayout.LayoutParams(px(230), px(285), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(left)
+                    topMargin = px(110)
+                })
+                canvas.addView(TextView(this).apply {
+                    text = name + "  " + (if (job == 0) "战士" else if (job == 1) "法师" else "道士") +
+                            "  " + (if (sex == 0) "男" else "女") + "  Lv." + character.optInt("level", 1)
+                    textSize = 15f * scale
+                    gravity = Gravity.CENTER
+                    setTextColor(if (isSelected) Color.rgb(255, 226, 157) else Color.WHITE)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setShadowLayer(3f * scale, scale, scale, Color.BLACK)
+                }, FrameLayout.LayoutParams(px(300), px(34), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(left - 30)
+                    topMargin = px(405)
+                })
+                val selectHit = TextView(this).apply {
+                    text = ""
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setOnClickListener {
+                        selectedName = name
+                        showCharacters()
+                    }
+                }
+                canvas.addView(selectHit, FrameLayout.LayoutParams(px(300), px(330), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(left - 25)
+                    topMargin = px(100)
+                })
+                if (isSelected) {
+                    selectedImage = image
+                    selectedBase = 40 + job * 40 + sex * 120
+                }
+            }
+
+            status = TextView(this).apply {
+                text = if (selectedName.isBlank()) "请选择角色，或创建一个新角色" else "已选择：" + selectedName
+                textSize = 13f * scale
+                gravity = Gravity.CENTER
+                setTextColor(TEXT)
+                setShadowLayer(2f * scale, scale, scale, Color.BLACK)
+            }
+            canvas.addView(status, FrameLayout.LayoutParams(px(600), px(30), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = px(455)
+            })
+
+            val controls = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            fun control(label: String, action: () -> Unit) {
+                controls.addView(Button(this).apply {
+                    text = label
+                    textSize = 13f * scale
+                    setTextColor(TEXT)
+                    setBackgroundColor(Color.rgb(82, 59, 34))
+                    setOnClickListener { action() }
+                }, LinearLayout.LayoutParams(px(145), px(44)).apply {
+                    leftMargin = px(5)
+                    rightMargin = px(5)
+                })
+            }
+            control("进入游戏") {
+                if (selectedName.isBlank()) status.text = "请先创建并选择角色"
+                else {
+                    pendingName = selectedName
+                    connection.send("enterGame", JSONObject().put("name", pendingName))
+                    status.text = "正在请求进入游戏…"
+                }
+            }
+            control("创建角色") { showCreateDialog() }
+            control("删除角色") {
+                if (selectedName.isBlank()) status.text = "请先选择要删除的角色"
+                else AlertDialog.Builder(this).setTitle("删除角色")
+                    .setMessage("确定删除角色 " + selectedName + " 吗？此操作不可恢复。")
+                    .setPositiveButton("删除") { _, _ ->
+                        connection.send("deleteCharacter", JSONObject().put("name", selectedName))
+                        status.text = "正在删除角色…"
+                        selectedName = ""
+                    }.setNegativeButton("取消", null).show()
+            }
+            control("刷新") {
+                connection.send("listCharacters")
+                status.text = "正在刷新角色列表…"
+            }
+            canvas.addView(controls, FrameLayout.LayoutParams(-2, px(50), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = px(18)
+            })
+
+            if (selectedImage != null) {
+                val image = selectedImage!!
+                val assets = uiAssets
+                var index = 0
+                val task = object : Runnable {
+                    override fun run() {
+                        try { image.setImageBitmap(assets?.chrSel(selectedBase + index)) } catch (_: Exception) { }
+                        index = (index + 1) % 16
+                        characterAnimHandler.postDelayed(this, 300L)
+                    }
+                }
+                characterAnimTask = task
+                characterAnimHandler.post(task)
             }
         }
-        create.setOnClickListener { showCreateDialog() }
-        delete.setOnClickListener {
-            if (selectedName.isBlank()) status.text = "请先选择要删除的角色"
-            else AlertDialog.Builder(this).setTitle("删除角色")
-                .setMessage("确定删除角色 " + selectedName + " 吗？此操作不可恢复。")
-                .setPositiveButton("删除") { _, _ ->
-                    connection.send("deleteCharacter", JSONObject().put("name", selectedName))
-                    status.text = "正在删除角色…"
-                    selectedName = ""
-                }.setNegativeButton("取消", null).show()
-        }
-        refresh.setOnClickListener { connection.send("listCharacters"); status.text = "正在刷新…" }
     }
 
     private fun showCreateDialog() {

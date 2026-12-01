@@ -43,6 +43,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var uiAssets: Mir2UiAssets? = null
     private var uiAssetError: String? = null
     private var serverChosen = false
+    private var createSlot = 0
     private var createJob = 0
     private var createSex = 0
     private var createHair = 1
@@ -675,15 +676,15 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     leftMargin = pxX(x); topMargin = pxY(y)
                 })
             }
-            originalControl(66, 133, 453) {
+            originalControl(66, 134, 424) {
                 val first = characters.optJSONObject(0)
                 if (first != null) { selectedName = first.optString("name"); showCharacters() }
             }
-            originalControl(67, 685, 454) {
+            originalControl(67, 602, 424) {
                 val second = characters.optJSONObject(1)
                 if (second != null) { selectedName = second.optString("name"); showCharacters() }
             }
-            originalControl(68, 385, 456) {
+            originalControl(68, 374, 427) {
                 if (selectedName.isBlank()) status.text = "请先创建并选择角色"
                 else {
                     pendingName = selectedName
@@ -691,8 +692,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     status.text = "正在请求进入游戏…"
                 }
             }
-            originalControl(69, 348, 486) { showCreateDialog() }
-            originalControl(70, 347, 506) {
+            originalControl(69, 349, 467) {
+                createSlot = if (characters.optJSONObject(0) == null) 0 else 1
+                createJob = 0; createSex = 0; createHair = 1
+                showCreateDialog()
+            }
+            originalControl(70, 349, 505) {
                 if (selectedName.isBlank()) status.text = "请先选择要删除的角色"
                 else AlertDialog.Builder(this).setTitle("删除角色")
                     .setMessage("确定删除角色 " + selectedName + " 吗？此操作不可恢复。")
@@ -702,7 +707,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                         selectedName = ""
                     }.setNegativeButton("取消", null).show()
             }
-            originalControl(72, 379, 547) { finish() }
+            originalControl(72, 349, 543) { finish() }
 
             if (models.isNotEmpty()) {
                 val (image, base) = models.first()
@@ -741,8 +746,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 statusToast("创建角色窗口素材 Prguse[73] 未加载：${uiAssetError ?: "请检查 Data/Prguse.wil"}")
                 return@post
             }
-            val panelX = (800 - panel.width) / 2
-            val panelY = (600 - panel.height) / 2
+            // IntroScn.pas MakeNewChar: slot 0 at (469,63), slot 1 at (87,63).
+            val panelX = if (createSlot == 0) 469 else 87
+            val panelY = 63
             canvas.addView(ImageView(this).apply {
                 setImageBitmap(panel); scaleType = ImageView.ScaleType.FIT_XY
             }, FrameLayout.LayoutParams(pxX(panel.width), pxY(panel.height),
@@ -751,15 +757,16 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             })
 
             val name = edit("角色名称").apply {
-                textSize = 13f
-                setPadding(pxX(4), 0, pxX(4), 0)
-                setBackgroundColor(Color.rgb(28, 24, 19))
+                textSize = 10f
+                setPadding(pxX(2), 0, pxX(2), 0)
+                setBackgroundColor(Color.BLACK)
                 setTextColor(Color.WHITE)
             }
-            canvas.addView(name, FrameLayout.LayoutParams(pxX(137), pxY(20),
+            // IntroScn.pas EdChrName is panel origin + (63,79).
+            canvas.addView(name, FrameLayout.LayoutParams(pxX(104), pxY(13),
                 Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = pxX(panelX + 71)
-                topMargin = pxY(panelY + 107)
+                leftMargin = pxX(panelX + 63)
+                topMargin = pxY(panelY + 79)
             })
 
             val selectionLayer = FrameLayout(this)
@@ -802,33 +809,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     })
                 }
             }
-            assetButton(74, 48, 157) { createJob = 0; refreshSelectedOverlays() }
-            assetButton(75, 93, 157) { createJob = 1; refreshSelectedOverlays() }
-            assetButton(76, 138, 157) { createJob = 2; refreshSelectedOverlays() }
-            assetButton(77, 93, 231) { createSex = 0; refreshSelectedOverlays() }
-            assetButton(78, 138, 231) { createSex = 1; refreshSelectedOverlays() }
+            assetButton(74, 36, 139) { createJob = 0; refreshSelectedOverlays() }
+            assetButton(75, 103, 139) { createJob = 1; refreshSelectedOverlays() }
+            assetButton(76, 168, 139) { createJob = 2; refreshSelectedOverlays() }
+            assetButton(77, 70, 211) { createSex = 0; refreshSelectedOverlays() }
+            assetButton(78, 137, 211) { createSex = 1; refreshSelectedOverlays() }
 
-            val hairLabel = TextView(this).apply {
-                text = "发型 $createHair"
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setTextColor(Color.rgb(255, 226, 157))
-                setShadowLayer(2f, 1f, 1f, Color.BLACK)
-            }
-            canvas.addView(hairLabel, FrameLayout.LayoutParams(pxX(65), pxY(26),
-                Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = pxX(panelX + 108)
-                topMargin = pxY(panelY + 308)
-            })
-            assetButton(79, 76, 308) {
-                createHair = if (createHair <= 1) 5 else createHair - 1
-                hairLabel.text = "发型 $createHair"
-            }
-            assetButton(80, 170, 308) {
-                createHair = if (createHair >= 5) 1 else createHair + 1
-                hairLabel.text = "发型 $createHair"
-            }
-            assetButton(62, 101, 359) {
+            assetButton(51, 46, 273) {
                 val n = name.text.toString().trim()
                 if (n.isBlank()) {
                     statusToast("请输入角色名称")
@@ -838,7 +825,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     statusToast("正在创建角色…")
                 }
             }
-            assetButton(64, 247, 30) { showCharacters() }
+            assetButton(52, 138, 273) { showCharacters() }
             // Delphi DccCloseDirectPaint draws the selected-state frame above the base button.
             selectionLayer.bringToFront()
             refreshSelectedOverlays()

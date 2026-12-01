@@ -41,12 +41,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var uiAssets: Mir2UiAssets? = null
     private var uiAssetError: String? = null
     private var serverChosen = false
-    private companion object DemoCredentials {
-        const val DEMO_ACCOUNT = "mir2demo"
-        const val DEMO_PASSWORD = "mir2demo"
-    }
-
     companion object {
+        private const val DEMO_ACCOUNT = "mir2demo"
+        private const val DEMO_PASSWORD = "mir2demo"
         private const val FILE_PERMISSION_REQUEST = 7301
         private val BG = Color.rgb(25, 21, 16)
         private val GOLD = Color.rgb(214, 180, 117)

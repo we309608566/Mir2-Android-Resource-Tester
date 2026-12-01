@@ -3,6 +3,8 @@ package com.example.mir2tester
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Build
 import android.os.Environment
 import android.content.Intent
@@ -205,6 +207,43 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             })
         }
         setContentView(frame)
+    }
+
+    /**
+     * Original IntroScn.pas TLoginScene.OpenLoginDoor / PlayScene sequence:
+     * m_nMaxFrame=10, ChrSel image indexes 23..32, one frame per ~300 ms.
+     * The animation finishes before the character-list request is issued.
+     */
+    private fun playGateOpening(onFinished: () -> Unit) {
+        val assets = uiAssets
+        if (assets == null) {
+            statusToast("石门动画素材未加载，继续模拟角色服务器响应")
+            onFinished()
+            return
+        }
+        val scene = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        scene.addView(image, FrameLayout.LayoutParams(-1, -1))
+        setContentView(scene)
+        val handler = Handler(Looper.getMainLooper())
+        var frameIndex = 0
+        val frameTask = object : Runnable {
+            override fun run() {
+                try {
+                    val bitmap = assets.chrSel(23 + frameIndex)
+                    if (bitmap != null) image.setImageBitmap(bitmap)
+                } catch (e: Exception) {
+                    statusToast("石门帧 " + (23 + frameIndex) + " 读取失败：" + e.message)
+                }
+                frameIndex++
+                if (frameIndex < 10) {
+                    handler.postDelayed(this, 300L)
+                } else {
+                    handler.postDelayed({ onFinished() }, 300L)
+                }
+            }
+        }
+        handler.post(frameTask)
     }
 
     private fun statusToast(message: String) {
@@ -538,8 +577,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 } else status.text = "登录失败：" + message.optString("error", "账号或密码错误")
             }
             "serverSelectionResult" -> {
-                status.text = "已收到选区成功响应（SM_SELECTSERVER_OK / 530），正在查询角色列表…"
-                connection.send("listCharacters")
+                status.text = "已收到选区成功响应（SM_SELECTSERVER_OK / 530），播放十帧石门开启动画…"
+                playGateOpening {
+                    status.text = "石门开启完成，正在查询角色列表…"
+                    connection.send("listCharacters")
+                }
             }
             "characterList" -> {
                 characters = message.optJSONArray("characters") ?: JSONArray()

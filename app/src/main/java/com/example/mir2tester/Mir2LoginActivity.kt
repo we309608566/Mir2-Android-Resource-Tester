@@ -749,12 +749,19 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 1 -> if (createSex == 0) (77 to 46) else (171 to 97)
                 else -> if (createSex == 0) (85 to 63) else (164 to 103)
             }
-            val actorX = actorAnchor.first + if (createSlot == 1) 340 else 0
-            val actorY = actorAnchor.second + if (createSlot == 1) 2 else 0
+            var actorX = actorAnchor.first + if (createSlot == 1) 340 else 0
+            var actorY = actorAnchor.second + if (createSlot == 1) 2 else 0
             var previewBase = 40 + createJob * 40 + createSex * 120
             val preview = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
             canvas.addView(preview, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
             fun refreshPreview() {
+                val currentAnchor = when (createJob) {
+                    0 -> if (createSex == 0) (71 to 52) else (65 to 55)
+                    1 -> if (createSex == 0) (77 to 46) else (171 to 97)
+                    else -> if (createSex == 0) (85 to 63) else (164 to 103)
+                }
+                actorX = currentAnchor.first + if (createSlot == 1) 340 else 0
+                actorY = currentAnchor.second + if (createSlot == 1) 2 else 0
                 previewBase = 40 + createJob * 40 + createSex * 120
                 val bitmap = try { uiAssets?.chrSel(previewBase) } catch (_: Exception) { null } ?: return
                 preview.setImageBitmap(bitmap)

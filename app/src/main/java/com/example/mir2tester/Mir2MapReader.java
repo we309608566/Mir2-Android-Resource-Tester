@@ -4,11 +4,11 @@ import java.io.*;
 import java.nio.*;
 import java.util.*;
 
-/** Binary MAP reader matching jootm2/frontend/map/Maps.mjs. */
+/** Binary MAP reader matching Delphi MapUnit.pas: 52-byte header, x-major 12-byte TMapInfo records. */
 public final class Mir2MapReader {
     public static final int HEADER_SIZE = 52;
     public static final class Tile {
-        public final int x,y,back,middle,object,doorIndex,doorOffset,animation,animationTick,objectFile,light,backFile,middleFile;
+        public final int x,y,back,middle,object,doorIndex,doorOffset,doorImageOffset,animation,animationTick,objectFile,light,backFile,middleFile;
         public final boolean canStand, highWall, blend;
         Tile(int x,int y,int back,int middle,int object,int doorIndex,int doorOffset,int animation,int animationTick,int objectFile,int light,int backFile,int middleFile) {
             this.x=x; this.y=y; this.back=decodeImage(back); this.middle=decodeImage(middle); this.object=decodeImage(object);

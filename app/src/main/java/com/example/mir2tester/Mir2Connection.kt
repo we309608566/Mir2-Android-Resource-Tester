@@ -160,8 +160,8 @@ class Mir2Connection(private val listener: Listener) {
     private fun loopback(message: Mir2LegacyProtocol.DefaultMessage, body: ByteArray = ByteArray(0)): Mir2LegacyProtocol.Packet =
         Mir2LegacyProtocol.decodeFrame(Mir2LegacyProtocol.frame(nextSequence(), message, body))
 
-    private fun serverReply(id: Int, body: String = "", recog: Int = 0): Mir2LegacyProtocol.Packet =
-        loopback(Mir2LegacyProtocol.DefaultMessage(recog = recog, ident = id), Mir2LegacyProtocol.encodeText(body))
+    private fun serverReply(id: Int, body: String = "", recog: Int = 0, series: Int = 0): Mir2LegacyProtocol.Packet =
+        loopback(Mir2LegacyProtocol.DefaultMessage(recog = recog, ident = id, series = series), Mir2LegacyProtocol.encodeText(body))
 
     private fun nextSequence(): Int {
         val current = packetSequence
@@ -193,7 +193,7 @@ class Mir2Connection(private val listener: Listener) {
         currentAccount = user
         phase = Phase.LOGIN
         certification = 1
-        return serverReply(Mir2LegacyProtocol.Id.SM_PASS_OK_SELECT_SERVER, "东夷蛮荒一区/1")
+        return serverReply(Mir2LegacyProtocol.Id.SM_PASS_OK_SELECT_SERVER, "东夷蛮荒一区/1", series = 1)
     }
 
     private fun handleSelectServer(body: String): Mir2LegacyProtocol.Packet {
@@ -203,13 +203,10 @@ class Mir2Connection(private val listener: Listener) {
         selectedServer = body.ifBlank { "东夷蛮荒一区" }
         certification = 1
         phase = Phase.CHARACTER
-        // Original client receives SM_SELECTSERVER_OK, opens the character-server
-        // link, then sends CM_QUERYCHR. Model both protocol stages locally.
+        // Acknowledge SM_SELECTSERVER_OK (530) first; the client then sends CM_QUERYCHR (100).
         val selected = serverReply(Mir2LegacyProtocol.Id.SM_SELECT_SERVER_OK, "127.0.0.1/7000/$certification")
-        Log.d(TAG, "LOCAL_PHASE_SWITCH LOGIN -> CHARACTER server=$selectedServer SM=${selected.message.ident}")
-        val query = request(Mir2LegacyProtocol.Id.CM_QUERY_CHR, "$currentAccount/$certification")
-        Log.d(TAG, "TX #${query.sequence} CM=${query.message.ident} phase=$phase")
-        return serverReply(Mir2LegacyProtocol.Id.SM_QUERY_CHR, encodeCharacterSlots())
+        Log.d(TAG, "LOCAL_PHASE_SWITCH LOGIN -> CHARACTER server=$selectedServer SM=" + selected.message.ident)
+        return selected
     }
 
     private fun handleQueryCharacters(): Mir2LegacyProtocol.Packet {
@@ -264,13 +261,8 @@ class Mir2Connection(private val listener: Listener) {
         phase = Phase.GAME_PENDING
         val start = serverReply(Mir2LegacyProtocol.Id.SM_START_PLAY, "local-run-server/7001/$certification")
         Log.d(TAG, "LOCAL_PHASE_SWITCH CHARACTER -> GAME_PENDING; SM_STARTPLAY=${start.bodyText()}")
-        // Delphi switches to the run server and sends a ** account/character handshake.
-        val runLogin = "**$currentAccount/$activeCharacter/$certification/phase1/local"
-        val encoded = Mir2LegacyProtocol.encode6Bit(Mir2LegacyProtocol.encodeText(runLogin))
-        val decoded = String(Mir2LegacyProtocol.decode6Bit(encoded), java.nio.charset.Charset.forName("GBK"))
-        Log.d(TAG, "LOCAL_RUN_LOGIN_HANDSHAKE roundTrip=${decoded == runLogin}")
-        return serverReply(Mir2LegacyProtocol.Id.SM_SEND_NOTICE,
-            "欢迎进入东夷蛮荒。/当前为本地协议模拟运行，不连接真实服务器。")
+        // SM_STARTPLAY is the official boundary before the run-server login handshake.
+        return start
     }
 
     private fun handleGameMove(commandId: Int, body: String): Mir2LegacyProtocol.Packet {
@@ -297,15 +289,30 @@ class Mir2Connection(private val listener: Listener) {
         }
     }
 
-    private fun handleNoticeConfirmed(): Mir2LegacyProtocol.Packet {
-        if (phase != Phase.GAME_PENDING) return serverReply(Mir2LegacyProtocol.Id.SM_LOGON, "尚未完成角色选择", 1)
+    /** Deliver game-server login and map initialization as separate legacy responses. */
+    fun completeRunServerLogin(): Boolean {
+        if (!connected || !simulated || phase != Phase.GAME_PENDING) return false
         phase = Phase.GAME
-        serverPlayerX=330
-        serverPlayerY=270
+        serverPlayerX = 330
+        serverPlayerY = 270
         val login = serverReply(Mir2LegacyProtocol.Id.SM_LOGON, activeCharacter)
         val map = serverReply(Mir2LegacyProtocol.Id.SM_NEW_MAP, "0/330/270")
-        Log.d(TAG, "LOCAL_PHASE_SWITCH GAME_PENDING -> GAME; SM_LOGON=${login.bodyText()} SM_NEWMAP=${map.bodyText()}")
-        return map
+        Log.i(TAG, "LOCAL_PHASE_SWITCH GAME_PENDING -> GAME; RX SM_LOGON=" + login.message.ident)
+        main.post {
+            if (simulated && connected) listener.onMessage(adaptResponse(login))
+        }
+        main.postDelayed({
+            if (simulated && connected) {
+                Log.i(TAG, "LOCAL_GAME_INIT RX SM_NEWMAP=" + map.message.ident + " map=0")
+                listener.onMessage(adaptResponse(map))
+            }
+        }, 60L)
+        return true
+    }
+
+    private fun handleNoticeConfirmed(): Mir2LegacyProtocol.Packet {
+        if (phase != Phase.GAME_PENDING) return serverReply(Mir2LegacyProtocol.Id.SM_LOGON, "尚未完成角色选择", 1)
+        return serverReply(Mir2LegacyProtocol.Id.SM_LOGON, activeCharacter)
     }
 
     private fun adaptResponse(packet: Mir2LegacyProtocol.Packet): JSONObject {
@@ -314,12 +321,20 @@ class Mir2Connection(private val listener: Listener) {
             Mir2LegacyProtocol.Id.SM_NEWID_SUCCESS -> JSONObject().put("type", "registerResult").put("ok", true)
             Mir2LegacyProtocol.Id.SM_NEWID_FAIL -> JSONObject().put("type", "registerResult").put("ok", false).put("error", body)
             Mir2LegacyProtocol.Id.SM_PASS_OK_SELECT_SERVER -> JSONObject().put("type", "loginResult").put("ok", true)
+                .put("serverCount", packet.message.series)
             Mir2LegacyProtocol.Id.SM_PASSWD_FAIL -> JSONObject().put("type", "loginResult").put("ok", false).put("error", body)
+            Mir2LegacyProtocol.Id.SM_SELECT_SERVER_OK -> JSONObject().put("type", "serverSelectionResult")
+                .put("address", body.substringBefore('/')).put("port", body.split('/').getOrNull(1)?.toIntOrNull() ?: 0)
+                .put("certification", body.split('/').getOrNull(2)?.toIntOrNull() ?: 0)
             Mir2LegacyProtocol.Id.SM_QUERY_CHR -> JSONObject().put("type", "characterList").put("characters", decodeCharacterSlots(body))
             Mir2LegacyProtocol.Id.SM_NEW_CHR_SUCCESS -> JSONObject().put("type", "createCharacterResult").put("ok", true)
             Mir2LegacyProtocol.Id.SM_NEW_CHR_FAIL -> JSONObject().put("type", "createCharacterResult").put("ok", false).put("error", body)
             Mir2LegacyProtocol.Id.SM_DEL_CHR_SUCCESS -> JSONObject().put("type", "deleteCharacterResult").put("ok", true)
             Mir2LegacyProtocol.Id.SM_DEL_CHR_FAIL -> JSONObject().put("type", "deleteCharacterResult").put("ok", false).put("error", body)
+            Mir2LegacyProtocol.Id.SM_START_PLAY -> JSONObject().put("type", "startPlay")
+                .put("runServer", body.substringBefore('/')).put("port", body.split('/').getOrNull(1)?.toIntOrNull() ?: 0)
+            Mir2LegacyProtocol.Id.SM_LOGON -> JSONObject().put("type", "gameLogon")
+                .put("character", body.ifBlank { activeCharacter })
             Mir2LegacyProtocol.Id.SM_SEND_NOTICE -> JSONObject().put("type", "notice")
                 .put("lines", JSONArray().put("欢迎进入东夷蛮荒。").put("本阶段通过原版协议帧模拟服务器状态。"))
             Mir2LegacyProtocol.Id.SM_WALK, Mir2LegacyProtocol.Id.SM_RUN -> {

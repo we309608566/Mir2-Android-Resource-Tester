@@ -176,9 +176,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     /** Three-button selection screen styled from the original 800x600 stone server-selection scene. */
     /** Original server-selection scene: ChrSel backdrop + Prguse[160..162]. */
     private fun showMainMenu() {
-        // Never decode WIL bitmaps on the UI thread. Draw a usable mode menu first,
-        // then replace its fallback artwork after background decoding completes.
-        val frame = FrameLayout(this).apply { setBackgroundColor(Color.rgb(8, 10, 14)) }
+        // The three-option mode selector intentionally uses the ORIGINAL login/stone-door
+        // backdrop (ChrSel[22]); do not substitute the server-list panel Prguse[160].
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
             val scale = minOf(frame.width / 800f, frame.height / 600f)
@@ -187,15 +187,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 return@post
             }
             fun px(v: Int) = (v * scale).toInt().coerceAtLeast(1)
-            val canvas = FrameLayout(this).apply {
-                background = android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.rgb(31, 35, 43), Color.rgb(9, 13, 20), Color.rgb(35, 29, 23))
-                )
-            }
+            val canvas = FrameLayout(this)
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
 
-            // Keep the original 800x600 logical canvas. If an asset fails, controls remain visible.
             val title = TextView(this).apply {
                 text = "选择游戏模式"
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, 25f * scale)
@@ -209,7 +203,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
             val labels = listOf("单机游戏", "联机对战", "游戏存档")
             val buttons = mutableListOf<FrameLayout>()
-            val fallbackButtons = mutableListOf<android.graphics.drawable.Drawable>()
             val yPositions = listOf(190, 270, 350)
             for (i in labels.indices) {
                 val fallback = android.graphics.drawable.GradientDrawable(
@@ -219,7 +212,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     setStroke(px(2), Color.rgb(184, 145, 82))
                     cornerRadius = px(5).toFloat()
                 }
-                fallbackButtons.add(fallback)
                 val button = FrameLayout(this).apply {
                     background = fallback
                     isClickable = true
@@ -249,34 +241,36 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     }
                 }
                 canvas.addView(button, FrameLayout.LayoutParams(px(300), px(58),
-                    Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                    topMargin = px(yPositions[i])
-                })
+                    Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(yPositions[i]) })
                 buttons.add(button)
             }
 
-            // Load original Prguse artwork off the main thread. A bad image/index can no longer
-            // abort drawing the whole menu or leave only the heading visible.
+            // Load the login scene background and button artwork away from the UI thread.
             val assets = uiAssets
             if (assets == null) {
-                statusToast("原版选区素材库未初始化：" + (uiAssetError ?: "请检查 /storage/emulated/0/mir2/Prguse.wil/.wix 与 ChrSel.wil/.wix"))
+                statusToast("登录背景未加载：${uiAssetError ?: "请检查 ChrSel.wil/.wix"}")
             } else {
                 Thread({
-                    val panelBitmap = try { assets.prgUse(160) } catch (e: Throwable) { null }
+                    val loginBackdrop = try { assets.chrSel(22) } catch (_: Throwable) { null }
                     val buttonBitmaps = (161..163).map { index ->
-                        try { assets.prgUse(index) } catch (e: Throwable) { null }
+                        try { assets.prgUse(index) } catch (_: Throwable) { null }
                     }
                     runOnUiThread {
                         if (isFinishing || frame.parent == null) return@runOnUiThread
-                        if (panelBitmap != null) {
-                            val panelView = ImageView(this).apply {
-                                setImageBitmap(panelBitmap)
+                        if (loginBackdrop != null) {
+                            val bgView = ImageView(this).apply {
+                                setImageBitmap(loginBackdrop)
                                 scaleType = ImageView.ScaleType.FIT_XY
                             }
-                            canvas.addView(panelView, 0, FrameLayout.LayoutParams(
-                                px(panelBitmap.width), px(panelBitmap.height),
-                                Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                            ).apply { topMargin = px((600 - panelBitmap.height) / 2) })
+                            canvas.addView(bgView, 0, FrameLayout.LayoutParams(
+                                px(loginBackdrop.width), px(loginBackdrop.height),
+                                Gravity.TOP or Gravity.LEFT
+                            ).apply {
+                                leftMargin = px((800 - loginBackdrop.width) / 2)
+                                topMargin = px((600 - loginBackdrop.height) / 2)
+                            })
+                        } else {
+                            statusToast("登录背景 ChrSel[22] 解码失败；请检查 ChrSel.wil/.wix 索引")
                         }
                         for (i in buttonBitmaps.indices) {
                             val bitmap = buttonBitmaps[i] ?: continue
@@ -287,11 +281,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                             buttons[i].addView(art, 0, FrameLayout.LayoutParams(-1, -1))
                             buttons[i].background = null
                         }
-                        if (panelBitmap == null || buttonBitmaps.any { it == null }) {
-                            statusToast("选区素材部分未解码，已保留可操作按钮；请检查 WIL/WIX 索引")
+                        if (buttonBitmaps.any { it == null }) {
+                            statusToast("部分模式按钮原图未解码，暂保留可点击按钮")
                         }
                     }
-                }, "mir2-menu-assets").start()
+                }, "mir2-mode-selector-assets").start()
             }
         }
     }

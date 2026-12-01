@@ -620,19 +620,30 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     statusToast("角色帧 ChrSel[$base] 未加载")
                 }
 
-                canvas.addView(TextView(this).apply {
-                    text = name + "  " + (if (job == 0) "战士" else if (job == 1) "法师" else "道士") +
-                            "  " + (if (sex == 0) "男" else "女") + "  Lv." + character.optInt("level", 1)
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 14f * scale)
-                    gravity = Gravity.CENTER
-                    setTextColor(if (selected) Color.rgb(255, 226, 157) else Color.WHITE)
-                    typeface = Typeface.DEFAULT_BOLD
-                    setShadowLayer(3f * textScale, textScale, textScale, Color.BLACK)
-                }, FrameLayout.LayoutParams(pxX(300), pxY(30),
-                    Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = pxX(if (slot == 0) 25 else 365)
-                    topMargin = pxY(405)
-                })
+                val infoFields = if (slot == 0) listOf(
+                    Triple(136, 476, name),
+                    Triple(136, 513, character.optInt("level", 1).toString()),
+                    Triple(136, 548, if (job == 0) "战士" else if (job == 1) "法师" else "道士")
+                ) else listOf(
+                    Triple(586, 476, name),
+                    Triple(666, 513, character.optInt("level", 1).toString()),
+                    Triple(638, 548, if (job == 0) "战士" else if (job == 1) "法师" else "道士")
+                )
+                for ((x, y, value) in infoFields) {
+                    canvas.addView(TextView(this).apply {
+                        text = value
+                        setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f * scale)
+                        gravity = Gravity.TOP or Gravity.LEFT
+                        includeFontPadding = false
+                        setTextColor(Color.WHITE)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setShadowLayer(2f * scale, scale, scale, Color.BLACK)
+                    }, FrameLayout.LayoutParams(pxX(125), pxY(18),
+                        Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = pxX(x)
+                        topMargin = pxY(y - 12)
+                    })
+                }
 
                 val selectHit = View(this).apply {
                     setBackgroundColor(Color.TRANSPARENT)

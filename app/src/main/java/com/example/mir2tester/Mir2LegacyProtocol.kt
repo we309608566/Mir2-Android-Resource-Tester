@@ -38,6 +38,9 @@ object Mir2LegacyProtocol {
 
         const val SM_LOGON = 50
         const val SM_NEW_MAP = 51
+        const val SM_BACKSTEP = 9
+        const val SM_WALK = 11
+        const val SM_RUN = 13
         const val SM_SEND_NOTICE = 658
         const val SM_QUERY_CHR = 520
         const val SM_NEW_CHR_SUCCESS = 521

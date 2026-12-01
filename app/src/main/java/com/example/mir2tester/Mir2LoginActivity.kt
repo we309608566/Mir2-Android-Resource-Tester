@@ -869,8 +869,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Original FState.pas notice dialog: WMainImages/Prguse 360-367. */
     private fun showNotice(lines: JSONArray) {
-        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        setContentView(frame)
+        // DMsgDlg is a modal TDWindow in FState.pas, not a scene replacement.
+        // Attach a transparent overlay to the existing Activity content so the current
+        // login/character scene remains visible behind the native notice panel.
+        val host = findViewById<FrameLayout>(android.R.id.content)
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.TRANSPARENT) }
+        host.addView(frame, FrameLayout.LayoutParams(-1, -1))
         frame.post {
             val scale = minOf(frame.width / 800f, frame.height / 600f)
             if (scale <= 0f) return@post
@@ -912,6 +916,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     setBackgroundColor(Color.TRANSPARENT)
                     contentDescription = "确定"
                     setOnClickListener {
+                        host.removeView(frame)
                         connection.send("noticeOk", JSONObject().put("name", pendingName))
                         statusToast("公告已确认，正在进入游戏…")
                     }

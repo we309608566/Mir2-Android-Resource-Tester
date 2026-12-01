@@ -38,12 +38,17 @@ object Mir2LegacyProtocol {
 
         const val SM_LOGON = 50
         const val SM_NEW_MAP = 51
+        const val SM_SEND_NOTICE = 658
         const val SM_QUERY_CHR = 520
         const val SM_NEW_CHR_SUCCESS = 521
         const val SM_NEW_CHR_FAIL = 522
         const val SM_DEL_CHR_SUCCESS = 523
         const val SM_DEL_CHR_FAIL = 524
         const val SM_START_PLAY = 525
+        const val SM_PASSWD_FAIL = 503
+        const val SM_NEWID_SUCCESS = 504
+        const val SM_NEWID_FAIL = 505
+        const val SM_QUERY_CHR_FAIL = 527
         const val SM_PASS_OK_SELECT_SERVER = 529
         const val SM_SELECT_SERVER_OK = 530
     }

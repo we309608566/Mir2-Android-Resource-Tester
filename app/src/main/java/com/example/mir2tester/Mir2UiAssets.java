@@ -14,11 +14,13 @@ import java.util.Locale;
 public final class Mir2UiAssets {
     private final Mir2WixWilReader chrSel;
     private final Mir2WixWilReader prgUse;
+    private final Mir2WixWilReader main;
     private final String sourceSummary;
 
-    private Mir2UiAssets(Mir2WixWilReader chrSel, Mir2WixWilReader prgUse, String summary) {
+    private Mir2UiAssets(Mir2WixWilReader chrSel, Mir2WixWilReader prgUse, Mir2WixWilReader main, String summary) {
         this.chrSel = chrSel;
         this.prgUse = prgUse;
+        this.main = main;
         this.sourceSummary = summary;
     }
 
@@ -27,9 +29,13 @@ public final class Mir2UiAssets {
         if (!root.isDirectory()) throw new IOException("素材根目录不存在：/storage/emulated/0/mir2");
         Loaded chr = loadLibrary(root, "chrsel", 23);
         Loaded prg = loadLibrary(root, "prguse", 65);
-        return new Mir2UiAssets(chr.reader, prg.reader,
+        Loaded main = null;
+        try { main = loadLibrary(root, "main", 65); } catch (IOException ignored) { }
+        String mainSummary = main == null ? "Main 缺失（角色背景不可用）" :
+                "Main " + main.reader.imageCount() + " 张；来源 " + main.directory;
+        return new Mir2UiAssets(chr.reader, prg.reader, main == null ? null : main.reader,
                 "ChrSel " + chr.reader.imageCount() + " 张 / Prguse " + prg.reader.imageCount()
-                        + " 张；来源 " + chr.directory + "、" + prg.directory);
+                        + " 张 / " + mainSummary + "；来源 " + chr.directory + "、" + prg.directory);
     }
 
     private static final class Loaded {
@@ -107,6 +113,7 @@ public final class Mir2UiAssets {
 
     public Bitmap chrSel(int index) throws IOException { return chrSel.decode(index); }
     public Bitmap prgUse(int index) throws IOException { return prgUse.decode(index); }
+    public Bitmap main(int index) throws IOException { return main == null ? null : main.decode(index); }
     public int chrSelCount() { return chrSel.imageCount(); }
     public int prgUseCount() { return prgUse.imageCount(); }
     public String sourceSummary() { return sourceSummary; }

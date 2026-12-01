@@ -15,7 +15,6 @@ public class Mir2MovementTest {
         Mir2Movement m=new Mir2Movement();m.setVector(30,0,60);assertTrue(m.isActive());
         m.release();assertFalse(m.isActive());assertEquals(Mir2Movement.NONE,m.direction());
     }
-}
     @Test public void innerRingWalksAndOuterRingRuns() {
         Mir2Movement m=new Mir2Movement();
         m.setVector(30,0,60);
@@ -31,3 +30,4 @@ public class Mir2MovementTest {
         assertEquals(0.5f,m.getMapVelocityX(1f),0.001f);
         assertEquals(-0.5f,m.getMapVelocityY(1f),0.001f);
     }
+}

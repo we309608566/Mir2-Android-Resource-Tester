@@ -27,7 +27,7 @@ public final class Mir2UiAssets {
     public static Mir2UiAssets load() throws IOException {
         File root = new File("/storage/emulated/0/mir2");
         if (!root.isDirectory()) throw new IOException("素材根目录不存在：/storage/emulated/0/mir2");
-        Loaded chr = loadLibrary(root, "chrsel", 23);
+        Loaded chr = loadLibrary(root, "chrsel", 260);
         Loaded prg = loadLibrary(root, "prguse", 65);
         Loaded main = null;
         try { main = loadLibrary(root, "main", 65); } catch (IOException ignored) { }

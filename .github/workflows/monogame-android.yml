@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up .NET 8
+      - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -42,5 +42,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DongYiManHuang-MonoGame-debug
-          path: monogame/bin/Debug/net8.0-android34.0/*.apk
+          path: monogame/bin/Debug/net10.0-android35.0/*.apk
           if-no-files-found: error

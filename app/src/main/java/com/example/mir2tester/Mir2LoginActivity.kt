@@ -172,108 +172,95 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** First native entry screen: three choices; only single-player proceeds to account login. */
     /** Three-button selection screen styled from the original 800x600 stone server-selection scene. */
+    /** Original server-selection scene: ChrSel backdrop + Prguse[160..162]. */
     private fun showMainMenu() {
-        val density = resources.displayMetrics.density
-        fun d(v: Int) = (v * density).toInt()
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
-            val scale = minOf(frame.width / 800f, frame.height / 600f)
-            if (scale <= 0f) return@post
-            fun px(v: Int) = (v * scale).toInt()
+            val sx = frame.width / 800f
+            val sy = frame.height / 600f
+            val textScale = (sx + sy) / 2f
+            fun pxX(v: Int) = (v * sx).toInt()
+            fun pxY(v: Int) = (v * sy).toInt()
             val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+            frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
 
             val background = try { uiAssets?.chrSel(22) } catch (_: Exception) { null }
-            if (background != null) {
-                canvas.addView(ImageView(this).apply {
-                    setImageBitmap(background)
-                    scaleType = ImageView.ScaleType.FIT_XY
-                }, FrameLayout.LayoutParams(-1, -1))
-            }
+            if (background != null) canvas.addView(ImageView(this).apply {
+                setImageBitmap(background); scaleType = ImageView.ScaleType.FIT_XY
+            }, FrameLayout.LayoutParams(-1, -1))
 
-            val stonePanel = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
-            if (stonePanel != null) {
+            // Original MShare/Share mapping: WMainImages is Data/Prguse.wil.
+            val panel = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
+            if (panel != null) {
                 canvas.addView(ImageView(this).apply {
-                    setImageBitmap(stonePanel)
-                    scaleType = ImageView.ScaleType.FIT_XY
-                }, FrameLayout.LayoutParams(px(stonePanel.width), px(stonePanel.height), Gravity.CENTER))
+                    setImageBitmap(panel); scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(pxX(panel.width), pxY(panel.height),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = pxX((800 - panel.width) / 2)
+                    topMargin = pxY((600 - panel.height) / 2)
+                })
+            } else {
+                statusToast("选区石板素材 Prguse[160] 未加载")
             }
 
             canvas.addView(TextView(this).apply {
-                text = "选择服务器"
-                textSize = 23f * scale
+                text = "选择游戏模式"
+                textSize = 23f * textScale
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("serif", Typeface.BOLD)
                 setTextColor(GOLD)
-                setShadowLayer(4f * scale, 1f * scale, 2f * scale, Color.BLACK)
-            }, FrameLayout.LayoutParams(px(300), px(54), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                topMargin = px(100)
+                setShadowLayer(4f * textScale, textScale, 2f * textScale, Color.BLACK)
+            }, FrameLayout.LayoutParams(pxX(320), pxY(54),
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = pxY(105)
             })
 
             val labels = listOf("单机游戏", "联机对战", "游戏存档")
-            val actions = listOf<() -> Unit>(
-                {
-                    account = DEMO_ACCOUNT
-                    secret = DEMO_PASSWORD
-                    showLogin()
-                    username.setText(DEMO_ACCOUNT)
-                    password.setText(DEMO_PASSWORD)
-                    pendingAction = "login"
-                    connection.connectSimulated()
-                },
-                { statusToast("联机对战入口已保留，当前先完成单机流程") },
-                { statusToast("游戏存档入口已保留，存档功能尚未接入") }
-            )
             for (i in labels.indices) {
+                // The first three original server button sprites are WMainImages 161, 162, 163.
                 val bitmap = try { uiAssets?.prgUse(161 + i) } catch (_: Exception) { null }
                 val button = FrameLayout(this)
                 if (bitmap != null) {
                     button.addView(ImageView(this).apply {
-                        setImageBitmap(bitmap)
-                        scaleType = ImageView.ScaleType.FIT_XY
+                        setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_XY
                     }, FrameLayout.LayoutParams(-1, -1))
                 } else {
                     button.background = android.graphics.drawable.GradientDrawable().apply {
                         setColor(Color.rgb(66, 48, 30))
-                        setStroke(px(2), GOLD)
-                        cornerRadius = px(5).toFloat()
+                        setStroke(pxX(2), GOLD)
+                        cornerRadius = pxX(5).toFloat()
                     }
                 }
                 button.addView(TextView(this).apply {
                     text = labels[i]
-                    textSize = 18f * scale
+                    textSize = 17f * textScale
                     gravity = Gravity.CENTER
                     setTextColor(Color.rgb(255, 230, 180))
                     typeface = Typeface.create("serif", Typeface.BOLD)
-                    setShadowLayer(3f * scale, scale, 2f * scale, Color.BLACK)
+                    setShadowLayer(3f * textScale, textScale, 2f * textScale, Color.BLACK)
                 }, FrameLayout.LayoutParams(-1, -1))
-                button.setOnTouchListener { v, e ->
-                    when (e.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> {
-                            v.alpha = 0.72f
-                            v.scaleX = 0.97f
-                            v.scaleY = 0.97f
+                button.setOnClickListener {
+                    when (i) {
+                        0 -> {
+                            account = DEMO_ACCOUNT
+                            secret = DEMO_PASSWORD
+                            showLogin()
+                            username.setText(DEMO_ACCOUNT)
+                            password.setText(DEMO_PASSWORD)
+                            pendingAction = "login"
+                            connection.connectSimulated()
                         }
-                        android.view.MotionEvent.ACTION_UP -> {
-                            v.alpha = 1f
-                            v.scaleX = 1f
-                            v.scaleY = 1f
-                            actions[i]()
-                            return@setOnTouchListener true
-                        }
-                        android.view.MotionEvent.ACTION_CANCEL -> {
-                            v.alpha = 1f
-                            v.scaleX = 1f
-                            v.scaleY = 1f
-                        }
+                        1 -> statusToast("联机对战入口已保留，当前先完成单机流程")
+                        2 -> statusToast("游戏存档入口已保留，存档功能尚未接入")
                     }
-                    true
                 }
-                val w = bitmap?.width ?: 230
-                val h = bitmap?.height ?: 56
-                canvas.addView(button, FrameLayout.LayoutParams(px(w), px(h), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                    topMargin = px(218 + i * 70)
+                val bw = bitmap?.width ?: 230
+                val bh = bitmap?.height ?: 56
+                canvas.addView(button, FrameLayout.LayoutParams(pxX(bw), pxY(bh),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = pxX((800 - bw) / 2)
+                    topMargin = pxY(218 + i * 70)
                 })
             }
         }

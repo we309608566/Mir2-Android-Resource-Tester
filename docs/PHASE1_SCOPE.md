@@ -9,7 +9,7 @@ Phase 1 reproduces the classic client journey without contacting any game server
 3. Account registration and login, with deterministic in-memory responses.
 4. Character creation and selection, with deterministic in-memory state.
 5. Gate/transition sequence and entry into the real client scene.
-6. Real local MAP/WIL/WIX decoding, scene composition, character animation and continuous touch-joystick movement in the Bicheng (比奇) scene. The joystick must support eight directions, walking at a lower deflection and running at an outer-ring deflection, with animation and movement speed synchronized.
+6. Real local MAP/WIL/WIX decoding, scene composition, character animation and smoothly interpolated tile-step movement in the Bicheng (比奇) scene. The joystick must support eight directions, walking at a lower deflection and running at an outer-ring deflection, with animation and movement speed synchronized.
 
 No HTTP, WebSocket, or other server request is permitted in this phase. The simulation transport must be isolated behind the same message boundary that a future real transport can implement. Do not describe a simulated connection as a real server connection.
 
@@ -20,7 +20,7 @@ No HTTP, WebSocket, or other server request is permitted in this phase. The simu
 - Keep proprietary client resource files out of Git. Read them from the user's local resource directory.
 - The gameplay viewport must be edge-to-edge and fill the usable screen. Preserve the original tile/map coordinate system and aspect ratio; compute the visible map region and camera follow rather than stretching a static map bitmap.
 - Prevent black/empty gaps during normal play by drawing enough neighboring map tiles around the viewport and clamping camera movement correctly at map boundaries. Where the true map boundary is visible, use the original client’s boundary/scene behavior rather than inventing out-of-map terrain.
-- Implement a touch joystick with an inner walking zone and outer running zone, eight-direction input, smooth continuous movement, release-to-stop, and direction/action-frame synchronization.
+- Implement a touch joystick with an inner walking zone and outer running zone, eight-direction input, continuous joystick intent converted into discrete one-tile walk / two-tile run steps, smooth interpolation, release-to-stop after the current step, and direction/action-frame synchronization.
 - Reuse the existing WIX/WIL decoder only after validating it against original client data. MAP parsing must be evidence-based; do not assume an unverified fixed cell size.
 - Separate modules by responsibility: resource access/indexing, decoders, scene renderer, input/controller, offline protocol simulator, and future network transport.
 - Keep the selected launcher identity and icon assets unchanged while implementing the client.
@@ -36,11 +36,15 @@ The existing tester has an Android/Kotlin shell, a WIX/WIL reader, and an origin
 
 ## Implemented in the current phase-one branch
 
-- Account, registration, character list/create/delete, and notice/entry responses now run through an in-memory simulator. The login UI no longer calls localhost or opens a WebSocket.
-- The existing native game viewport now converts screen joystick vectors to isometric map-axis movement, supports inner-ring walking and outer-ring running, and selects matching walk/run animation actions.
-- Map tile placement uses the 48x32 isometric projection, draws every ground cell, and orders foreground objects along x+y depth diagonals. Camera bounds are clamped so the visible map region is kept inside the map where map dimensions permit.
-- Added JVM tests for walk/run thresholds and joystick-to-isometric coordinate conversion.
+- The login UI no longer calls localhost or opens a WebSocket in phase one. The in-memory server now uses the original Delphi 12-byte `TDefaultMessage`, 6-bit packet envelope, GBK string encoding, and original command/response IDs for login, server selection, character query/create/delete/select, run-server handshake, notice confirmation, and walk/run acknowledgements.
+- The simulator logs the original phase transitions (login -> character server -> game/run server). Account registration remains a local-only shorthand payload; the original Delphi registration body is `TUserEntry + TUserEntryAdd` and is not claimed to be wire-compatible.
+- The game viewport now follows the original 48x32 axis-aligned map grid; the previous guessed diamond projection has been removed.
+- Background tiles are drawn on even/even cells, middle tiles on every cell, and foreground objects are split into 48x32 and tall-object passes with y-row actor occlusion. Door image offsets, animation tick cadence, area-indexed Objects libraries, and WIL anchor offsets are applied.
+- MAP walkability now matches Delphi `TMap.CanMove`: background and foreground high bits plus closed-door flags; middle tiles do not block movement.
+- Joystick intent is converted to eight original directions. Walk requests one tile; run requests two tiles. The actor is interpolated smoothly between server-acknowledged tile coordinates, using the original walk/run animation cadence.
+- Selected character sex/hair and the server-provided spawn coordinates are passed into the native game viewport.
+- Added JVM tests for the legacy packet codec, 12-byte message layout, GBK payload framing, eight-way movement, walk/run step distances, MAP collision flags, and door state.
 
 ## Known verification work still required
 
-The Android CI build and emulator smoke workflow must pass on this branch. The renderer must then be exercised against the user's complete 10th-anniversary client files on a real device/emulator. In particular, validate map tile library naming/index mapping, character appearance selection, gate animation, all eight directions, walk/run transition, and camera behavior at all map edges. These source changes are implementation progress, not visual acceptance.
+The current Android CI build and emulator smoke workflow must pass after these source-aligned changes. The renderer must then be exercised against the complete 10th-anniversary client files on a real device/emulator. Validate tile-library/index mapping, character appearance layers, gate animation, all eight directions, walk/run transitions, server/client coordinate agreement, camera following, and all map edges. The isolated HTML5 reference lab has verified the startup assets; its end-to-end character/gameplay run is being debugged and is not yet a gameplay acceptance result. These source changes are implementation progress, not visual acceptance.

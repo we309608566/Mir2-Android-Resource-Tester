@@ -519,111 +519,128 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var characterAnimTask: Runnable? = null
 
     /** Native port of TSelectChrScene.PlayScene: Main[65], ChrSel character frame ranges and two slots. */
+    /** Original IntroScn.PlayScene + FState.Initialize character selection layout. */
     private fun showCharacters() {
         characterAnimTask?.let { characterAnimHandler.removeCallbacks(it) }
         characterAnimTask = null
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
-            val scale = minOf(frame.width / 800f, frame.height / 600f)
-            if (scale <= 0f) return@post
-            fun px(v: Int) = (v * scale).toInt()
+            val sx = frame.width / 800f
+            val sy = frame.height / 600f
+            val textScale = (sx + sy) / 2f
+            fun pxX(v: Int) = (v * sx).toInt()
+            fun pxY(v: Int) = (v * sy).toInt()
             val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+            frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
 
+            // Original Share.pas maps Main/WMainImages to Data/Prguse.wil; index 65 is the scene backdrop.
             val background = try { uiAssets?.main(65) } catch (_: Exception) { null }
             if (background != null) {
                 canvas.addView(ImageView(this).apply {
-                    setImageBitmap(background)
-                    scaleType = ImageView.ScaleType.FIT_XY
+                    setImageBitmap(background); scaleType = ImageView.ScaleType.FIT_XY
                 }, FrameLayout.LayoutParams(-1, -1))
             } else {
                 canvas.setBackgroundColor(Color.rgb(25, 21, 16))
+                statusToast("角色选择背景 Prguse[65] 未加载")
             }
 
             canvas.addView(TextView(this).apply {
                 text = "选择角色"
-                textSize = 25f * scale
+                textSize = 22f * textScale
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("serif", Typeface.BOLD)
                 setTextColor(GOLD)
-                setShadowLayer(4f * scale, scale, 2f * scale, Color.BLACK)
-            }, FrameLayout.LayoutParams(px(300), px(48), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                topMargin = px(12)
-            })
+                setShadowLayer(4f * textScale, textScale, 2f * textScale, Color.BLACK)
+            }, FrameLayout.LayoutParams(pxX(300), pxY(42),
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = pxY(8) })
 
-            val slots = (0..1).map { characters.optJSONObject(it) }
-            var selectedImage: ImageView? = null
-            var selectedBase = 0
+            val models = mutableListOf<Pair<ImageView, Int>>()
             for (slot in 0..1) {
-                val character = slots[slot]
-                val left = if (slot == 0) 55 else 425
+                val character = characters.optJSONObject(slot)
                 if (character == null) {
                     canvas.addView(TextView(this).apply {
                         text = "空角色槽"
-                        textSize = 17f * scale
+                        textSize = 17f * textScale
                         gravity = Gravity.CENTER
                         setTextColor(Color.LTGRAY)
-                    }, FrameLayout.LayoutParams(px(250), px(230), Gravity.TOP or Gravity.LEFT).apply {
-                        leftMargin = px(left)
-                        topMargin = px(175)
+                    }, FrameLayout.LayoutParams(pxX(220), pxY(70),
+                        Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = pxX(if (slot == 0) 65 else 405)
+                        topMargin = pxY(260)
                     })
                     continue
                 }
-
                 val name = character.optString("name")
                 val job = character.optInt("job").coerceIn(0, 2)
                 val sex = character.optInt("sex").coerceIn(0, 1)
-                val isSelected = name == selectedName
-                val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-                val frameBase = (if (isSelected) 60 else 40) + job * 40 + sex * 120
-                try { image.setImageBitmap(uiAssets?.chrSel(frameBase)) } catch (_: Exception) { }
-                canvas.addView(image, FrameLayout.LayoutParams(px(230), px(285), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(left)
-                    topMargin = px(110)
-                })
+                val selected = name == selectedName
+
+                // Delphi PlayScene's per-job/sex actor anchors and 340px second-slot offset.
+                val anchor = when (job) {
+                    0 -> if (sex == 0) (71 to 52) else (65 to 55)
+                    1 -> if (sex == 0) (77 to 46) else (171 to 97)
+                    else -> if (sex == 0) (85 to 63) else (164 to 103)
+                }
+                val actorX = anchor.first + if (slot == 1) 340 else 0
+                val actorY = anchor.second + if (slot == 1) 2 else 0
+                // Selected character uses the live 40+job*40+sex*120 range;
+                // the other slot rests on the frozen 60+job*40+sex*120 frame.
+                val base = (if (selected) 40 else 60) + job * 40 + sex * 120
+                val bitmap = try { uiAssets?.chrSel(base) } catch (_: Exception) { null }
+                if (bitmap != null) {
+                    val actor = ImageView(this).apply {
+                        setImageBitmap(bitmap)
+                        scaleType = ImageView.ScaleType.FIT_XY
+                    }
+                    canvas.addView(actor, FrameLayout.LayoutParams(pxX(bitmap.width), pxY(bitmap.height),
+                        Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = pxX(actorX)
+                        topMargin = pxY(actorY)
+                    })
+                    if (selected) models.add(actor to base)
+                } else {
+                    statusToast("角色帧 ChrSel[$base] 未加载")
+                }
+
                 canvas.addView(TextView(this).apply {
                     text = name + "  " + (if (job == 0) "战士" else if (job == 1) "法师" else "道士") +
                             "  " + (if (sex == 0) "男" else "女") + "  Lv." + character.optInt("level", 1)
-                    textSize = 15f * scale
+                    textSize = 14f * textScale
                     gravity = Gravity.CENTER
-                    setTextColor(if (isSelected) Color.rgb(255, 226, 157) else Color.WHITE)
+                    setTextColor(if (selected) Color.rgb(255, 226, 157) else Color.WHITE)
                     typeface = Typeface.DEFAULT_BOLD
-                    setShadowLayer(3f * scale, scale, scale, Color.BLACK)
-                }, FrameLayout.LayoutParams(px(300), px(34), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(left - 30)
-                    topMargin = px(405)
+                    setShadowLayer(3f * textScale, textScale, textScale, Color.BLACK)
+                }, FrameLayout.LayoutParams(pxX(300), pxY(30),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = pxX(if (slot == 0) 25 else 365)
+                    topMargin = pxY(405)
                 })
-                val selectHit = TextView(this).apply {
-                    text = ""
+
+                val selectHit = View(this).apply {
                     setBackgroundColor(Color.TRANSPARENT)
                     setOnClickListener {
                         selectedName = name
                         showCharacters()
                     }
                 }
-                canvas.addView(selectHit, FrameLayout.LayoutParams(px(300), px(330), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(left - 25)
-                    topMargin = px(100)
+                canvas.addView(selectHit, FrameLayout.LayoutParams(pxX(300), pxY(350),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = pxX(if (slot == 0) 20 else 360)
+                    topMargin = pxY(80)
                 })
-                if (isSelected) {
-                    selectedImage = image
-                    selectedBase = 60 + job * 40 + sex * 120
-                }
             }
 
             status = TextView(this).apply {
                 text = if (selectedName.isBlank()) "请选择角色，或创建一个新角色" else "已选择：" + selectedName
-                textSize = 13f * scale
+                textSize = 13f * textScale
                 gravity = Gravity.CENTER
                 setTextColor(TEXT)
-                setShadowLayer(2f * scale, scale, scale, Color.BLACK)
+                setShadowLayer(2f * textScale, textScale, textScale, Color.BLACK)
             }
-            canvas.addView(status, FrameLayout.LayoutParams(px(600), px(30), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                topMargin = px(455)
-            })
+            canvas.addView(status, FrameLayout.LayoutParams(pxX(600), pxY(28),
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = pxY(438) })
 
-            // Original FState.pas: DscStart=68, DscNewChr=69, DscEraseChr=70.
             fun originalControl(imageIndex: Int, x: Int, y: Int, action: () -> Unit) {
                 val bitmap = try { uiAssets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
                 val control = ImageButton(this).apply {
@@ -631,18 +648,27 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     scaleType = ImageView.ScaleType.FIT_XY
                     setBackgroundColor(Color.TRANSPARENT)
                     contentDescription = when (imageIndex) {
+                        66, 67 -> "选择角色"
                         68 -> "开始"
                         69 -> "创建人物"
                         70 -> "删除人物"
+                        72 -> "退出"
                         else -> "原版按钮"
                     }
                     setOnClickListener { action() }
                 }
-                canvas.addView(control, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+                canvas.addView(control, FrameLayout.LayoutParams(pxX(bitmap.width), pxY(bitmap.height),
                     Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(x)
-                    topMargin = px(y)
+                    leftMargin = pxX(x); topMargin = pxY(y)
                 })
+            }
+            originalControl(66, 133, 453) {
+                val first = characters.optJSONObject(0)
+                if (first != null) { selectedName = first.optString("name"); showCharacters() }
+            }
+            originalControl(67, 685, 454) {
+                val second = characters.optJSONObject(1)
+                if (second != null) { selectedName = second.optString("name"); showCharacters() }
             }
             originalControl(68, 385, 456) {
                 if (selectedName.isBlank()) status.text = "请先创建并选择角色"
@@ -662,17 +688,16 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                         status.text = "正在删除角色…"
                         selectedName = ""
                     }.setNegativeButton("取消", null).show()
-            }                bottomMargin = px(18)
-            })
+            }
+            originalControl(72, 379, 547) { finish() }
 
-            if (selectedImage != null) {
-                val image = selectedImage!!
-                val assets = uiAssets
+            if (models.isNotEmpty()) {
+                val (image, base) = models.first()
                 var index = 0
                 val task = object : Runnable {
                     override fun run() {
-                        try { image.setImageBitmap(assets?.chrSel(selectedBase + index)) } catch (_: Exception) { }
-                        index = (index + 1) % 16
+                        try { image.setImageBitmap(uiAssets?.chrSel(base + index)) } catch (_: Exception) { }
+                        index = (index + 1) % 16 // SELECTEDFRAME=16; original frame delay is 300ms
                         characterAnimHandler.postDelayed(this, 300L)
                     }
                 }

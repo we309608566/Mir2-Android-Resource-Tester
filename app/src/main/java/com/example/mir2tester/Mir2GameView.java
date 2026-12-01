@@ -9,7 +9,7 @@ import java.io.*;
 import java.util.*;
 import org.json.JSONObject;
 
-/** Native Canvas map viewport with local WIL textures, player sprite and continuous touch joystick. */
+/** Native Canvas map viewport using original MAP cell geometry, WIL layers, tile-step actor movement and touch joystick. */
 public final class Mir2GameView extends View {
     private final DocumentFile root;
     private final Runnable onExit;
@@ -225,7 +225,7 @@ public final class Mir2GameView extends View {
         Bitmap bitmap=texture(target,"objects"+(tile.objectFile==0?"":tile.objectFile),image);
         if(bitmap==null)return;
         float x=left, y=top+32*scale-bitmap.getHeight()*scale;
-        if(tile.blend) {
+        if(tile.blend && !small) {
             x=left+(info.px-2)*scale;
             y=top+(info.py-68)*scale;
             paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));

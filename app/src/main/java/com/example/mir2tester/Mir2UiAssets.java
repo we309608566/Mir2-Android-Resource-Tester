@@ -28,7 +28,7 @@ public final class Mir2UiAssets {
         File root = new File("/storage/emulated/0/mir2");
         if (!root.isDirectory()) throw new IOException("素材根目录不存在：/storage/emulated/0/mir2");
         Loaded chr = loadLibrary(root, "chrsel", 260);
-        Loaded prg = loadLibrary(root, "prguse", 65);
+        Loaded prg = loadLibrary(root, "prguse", 367);
         // Original Share.pas: MAINIMAGEFILE = Data\Prguse.wil (not Main.wil).
         // Keep one reader for both the legacy WMainImages and Prguse aliases.
         return new Mir2UiAssets(chr.reader, prg.reader, prg.reader,

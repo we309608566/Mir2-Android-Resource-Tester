@@ -43,21 +43,97 @@ fi
 adb shell appops set com.example.mir2tester MANAGE_EXTERNAL_STORAGE allow || true
 adb shell mkdir -p /sdcard/mir2
 adb shell am force-stop com.example.mir2tester
+
+# Follow the actual UI flow instead of bypassing login and character creation.
+tap_text() {
+  local label="$1"
+  adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+  local coords
+  coords="$(adb shell cat /sdcard/window.xml 2>/dev/null | tr -d '\r' | python3 -c '
+import sys, xml.etree.ElementTree as ET, re
+label=sys.argv[1]
+try:
+    root=ET.fromstring(sys.stdin.read())
+except Exception:
+    raise SystemExit(1)
+for node in root.iter("node"):
+    if node.attrib.get("text")==label or node.attrib.get("content-desc")==label:
+        nums=[int(v) for v in re.findall(r"-?\d+",node.attrib.get("bounds",""))]
+        if len(nums)==4:
+            print((nums[0]+nums[2])//2, (nums[1]+nums[3])//2)
+            raise SystemExit(0)
+raise SystemExit(1)
+' "$label" || true)"
+  if [ -z "$coords" ]; then
+    echo "Could not locate UI text: $label"
+    adb exec-out screencap -p > "artifacts/missing-\${label}.png" || true
+    return 1
+  fi
+  echo "Tap UI text [$label] at $coords"
+  adb shell input tap $coords
+  sleep 1
+}
+tap_first_edit() {
+  adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+  local coords
+  coords="$(adb shell cat /sdcard/window.xml 2>/dev/null | tr -d '\r' | python3 -c '
+import sys, xml.etree.ElementTree as ET, re
+try:
+    root=ET.fromstring(sys.stdin.read())
+except Exception:
+    raise SystemExit(1)
+for node in root.iter("node"):
+    if node.attrib.get("class","").endswith("EditText"):
+        nums=[int(v) for v in re.findall(r"-?\d+",node.attrib.get("bounds",""))]
+        if len(nums)==4:
+            print((nums[0]+nums[2])//2, (nums[1]+nums[3])//2)
+            raise SystemExit(0)
+raise SystemExit(1)
+' || true)"
+  if [ -z "$coords" ]; then echo "Could not locate character-name input"; return 1; fi
+  adb shell input tap $coords
+}
+
 adb shell am start -n com.example.mir2tester/.Mir2LoginActivity
-sleep 8
-adb shell pidof com.example.mir2tester
-adb exec-out screencap -p > artifacts/startup.png
-adb shell am force-stop com.example.mir2tester
-adb shell am start -n com.example.mir2tester/.Mir2GameActivity
 sleep 5
+adb shell pidof com.example.mir2tester
+adb exec-out screencap -p > artifacts/startup-selection.png
+adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+adb shell cat /sdcard/window.xml > artifacts/selection-ui.xml
+
+# Single-player -> simulated login -> server selection -> gate -> character selection.
+tap_text "单机游戏"
+sleep 7
+adb exec-out screencap -p > artifacts/character-selection.png
+adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+adb shell cat /sdcard/window.xml > artifacts/character-selection-ui.xml
+
+# Create one deterministic test character through the in-app dialog.
+tap_text "创建角色"
+sleep 1
+tap_first_edit
+adb shell input text "EmuHero"
+tap_text "确定"
+sleep 2
+adb exec-out screencap -p > artifacts/character-created.png
+
+# Enter game and acknowledge the simulated notice.
+tap_text "进入游戏"
+sleep 2
+adb exec-out screencap -p > artifacts/game-notice.png
+tap_text "确定"
+sleep 6
 adb shell pidof com.example.mir2tester
 adb shell wm size > artifacts/display-size.txt
 adb shell wm density > artifacts/display-density.txt
 adb exec-out screencap -p > artifacts/game-viewport.png
+
+# Emulator does not have the phone-local 10th-anniversary resource folder.
+# Exercise joystick input anyway and preserve resource-load diagnostics.
 size="$(adb shell wm size | awk -F': ' '/Physical size/ {print $2}' | tr -d '\r')"
 density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2}' | tr -d '\r')"
-width="${size%x*}"
-height="${size#*x}"
+width="\${size%x*}"
+height="\${size#*x}"
 dp_scale="$(awk -v d="$density" 'BEGIN { printf "%.4f", d/160 }')"
 joy_x="$(awk -v d="$dp_scale" 'BEGIN { printf "%d", 112*d }')"
 joy_y="$(awk -v h="$height" -v d="$dp_scale" 'BEGIN { printf "%d", h-112*d }')"
@@ -67,4 +143,4 @@ adb shell input swipe "$joy_x" "$joy_y" "$walk_x" "$joy_y" 700
 adb exec-out screencap -p > artifacts/game-walk-input.png
 adb shell input swipe "$joy_x" "$joy_y" "$run_x" "$joy_y" 700
 adb exec-out screencap -p > artifacts/game-run-input.png
-adb logcat -d -t 2500 > artifacts/logcat.txt
+adb logcat -d -t 4000 > artifacts/logcat.txt

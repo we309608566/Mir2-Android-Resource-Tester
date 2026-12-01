@@ -61,3 +61,20 @@
 - P3：实现角色帧动画、连续八方向移动、服务端成功/失败反馈与回滚。
 - P4：补齐游戏初始化消息与 NPC/怪物/玩家可见对象更新。
 - 验收：APK 构建成功只证明可编译；最终视觉、素材正确性和手机触控移动由用户实机验收，不用模拟器截图冒充通过。
+
+## 五、补充核实：Delphi SendRunLogin 的实际内容
+
+已进一步直接检查 `lzxsz/MIR2` 的 Delphi 客户端源码：
+
+- `GameOfMir/MirClient/ClMain.pas` 的 `TfrmMain.SendRunLogin` 使用 `EncodeString` 编码字符串后直接 `SendSocket`，并不是先拼接 `TDefaultMessage` 头。
+- 字符串格式为 `**LoginId/CharName/Certification/CLIENT_VERSION_NUMBER/RUNLOGINCODE`。
+- `GameOfMir/MirClient/Grobal2.pas` 定义 `CLIENT_VERSION_NUMBER = 120040918`。
+- `GameOfMir/MirClient/Share.pas` 定义 `RUNLOGINCODE = 9`。
+- 客户端在游戏连接阶段建立连接后调用 `SendRunLogin`；因此 Android 侧应保留“游戏服连接成功 -> 发送原始登录字符串 -> 等待游戏服接受 -> 接收游戏初始化消息”的阶段顺序。
+
+本次 Android 提交已将上述字符串格式和两个源码常量纳入本地 GameGate 模拟，并用现有 6-bit 编解码器做往返校验。**这只验证本地模拟数据形状和编码往返，不代表已连通真实 GameGate，也不代表认证算法已完全移植。** 仍需继续核对目标十周年客户端版本与服务端对认证字符串的处理。
+
+源码位置：
+- `https://github.com/lzxsz/MIR2/blob/master/GameOfMir/MirClient/ClMain.pas#L3475-L3504`
+- `https://github.com/lzxsz/MIR2/blob/master/GameOfMir/MirClient/Grobal2.pas#L8-L12`
+- `https://github.com/lzxsz/MIR2/blob/master/GameOfMir/MirClient/Share.pas#L1-L10`

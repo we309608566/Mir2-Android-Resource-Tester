@@ -24,6 +24,7 @@ public final class Mir2GameView extends View {
     private long cachedBitmapBytes;
     private static final long MAX_BITMAP_CACHE_BYTES = 64L*1024L*1024L;
     private final Map<String, Mir2WixWilReader> libraries = new HashMap<>();
+    private final Set<String> missingLibraries = new HashSet<>();
     private String status = "正在读取本地传奇资源…";
     private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
     private int playerSex, playerHair;
@@ -84,7 +85,8 @@ public final class Mir2GameView extends View {
             loadReferencedLibraries(files, map);
             status = "地图 " + map.width + "×" + map.height + " · MAP " + map.bytesPerTile + " bytes/tile"
                     + " · tiles " + (tiles!=null) + " · smtiles " + (smtiles!=null)
-                    + " · objects " + (objects!=null) + " · hum " + (hum!=null);
+                    + " · objects " + (objects!=null) + " · hum " + (hum!=null)
+                    + (missingLibraries.isEmpty() ? " · extras OK" : " · 缺少图库 " + missingLibraries);
         } catch (Exception e) {
             status = "资源加载失败：" + e.getMessage();
         }
@@ -123,8 +125,11 @@ public final class Mir2GameView extends View {
             if(t.middleFile>0) required.add("smtiles"+t.middleFile);
             if(t.objectFile>0) required.add("objects"+t.objectFile);
         }
+        missingLibraries.clear();
         for(String key:required) {
-            if(!libraries.containsKey(key)) openLibrary(files,key);
+            if(!libraries.containsKey(key) && openLibrary(files,key)==null) {
+                missingLibraries.add(key);
+            }
         }
     }
 

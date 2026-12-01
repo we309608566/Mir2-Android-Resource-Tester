@@ -41,6 +41,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var uiAssets: Mir2UiAssets? = null
     private var uiAssetError: String? = null
     private var serverChosen = false
+    private companion object DemoCredentials {
+        const val DEMO_ACCOUNT = "mir2demo"
+        const val DEMO_PASSWORD = "mir2demo"
+    }
 
     companion object {
         private const val FILE_PERMISSION_REQUEST = 7301
@@ -162,9 +166,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             setShadowLayer(5f, 2f, 3f, Color.BLACK)
         }
         frame.addView(shade, FrameLayout.LayoutParams(-1, d(72), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(65) })
-        val labels = listOf("单机游戏", "局域网联机", "游戏存档")
+        val labels = listOf("单机游戏", "联机对战", "游戏存档")
         val actions = listOf<() -> Unit>(
-            { showLogin(); connection.connectSimulated() },
+            { showLogin(); username.setText(DEMO_ACCOUNT); password.setText(DEMO_PASSWORD); pendingAction = "login"; connection.connectSimulated() },
             { statusToast("局域网联机入口已保留，当前先完成单机流程") },
             { statusToast("游戏存档入口已保留，存档功能尚未接入") }
         )
@@ -531,8 +535,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
             "loginResult" -> {
                 if (message.optBoolean("ok")) {
-                    status.text = "登录成功，正在加载官方选区…"
-                    showServerSelection()
+                    status.text = "模拟登录成功，正在选择单机服务器…"
+                    serverChosen = true
+                    connection.send("selectServer", JSONObject().put("name", "东夷蛮荒单机区"))
                 } else status.text = "登录失败：" + message.optString("error", "账号或密码错误")
             }
             "serverSelectionResult" -> {
@@ -540,7 +545,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 connection.send("listCharacters")
             }
             "characterList" -> {
-                if (!serverChosen) { showServerSelection(); return@runOnUiThread }
                 characters = message.optJSONArray("characters") ?: JSONArray()
                 if ((0 until characters.length()).none { characters.optJSONObject(it)?.optString("name") == selectedName }) {
                     selectedName = characters.optJSONObject(0)?.optString("name") ?: ""

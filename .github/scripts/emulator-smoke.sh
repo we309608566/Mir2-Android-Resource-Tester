@@ -109,7 +109,7 @@ adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
 adb shell cat /sdcard/window.xml > artifacts/character-selection-ui.xml
 
 # Create one deterministic test character through the in-app dialog.
-tap_text "创建角色"
+tap_text "创建人物"
 sleep 1
 tap_first_edit
 adb shell input text "EmuHero"
@@ -118,7 +118,7 @@ sleep 2
 adb exec-out screencap -p > artifacts/character-created.png
 
 # Enter game and acknowledge the simulated notice.
-tap_text "进入游戏"
+tap_text "开始"
 sleep 2
 adb exec-out screencap -p > artifacts/game-notice.png
 tap_text "确定"

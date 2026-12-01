@@ -237,11 +237,11 @@ public final class Mir2GameView extends View {
                 Mir2MapReader.Tile t=map.at(x,y);
                 float sx=cx+((x-cameraX)-(y-cameraY))*24f*scale-24f*scale;
                 float sy=cy+((x-cameraX)+(y-cameraY))*16f*scale-16f*scale;
-                if((x&1)==0 && (y&1)==0) drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
+                drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
             }
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
                 Mir2MapReader.Tile t=map.at(x,y);
-                float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
+                float sx=cx+((x-cameraX)-(y-cameraY))*24f*scale-24f*scale;\n                float sy=cy+((x-cameraX)+(y-cameraY))*16f*scale-16f*scale;
                 drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
             }
             // Interleave object rows and the player so walls in front can occlude the actor.
@@ -250,7 +250,7 @@ public final class Mir2GameView extends View {
             for(int y=top;y<=bottom;y++) {
                 for(int x=left;x<=right;x++) {
                     Mir2MapReader.Tile t=map.at(x,y);
-                    float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
+                    float sx=cx+((x-cameraX)-(y-cameraY))*24f*scale-24f*scale;\n                    float sy=cy+((x-cameraX)+(y-cameraY))*16f*scale-16f*scale;
                     drawObjectLayer(canvas,t,x,y,sx,sy,now);
                 }
                 if(!playerDrawn && y==playerRow) {

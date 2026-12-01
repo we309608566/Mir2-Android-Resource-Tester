@@ -300,8 +300,8 @@ public final class Mir2GameView extends View {
         float cx=getWidth()/2f, cy=getHeight()*0.46f;
         if(map!=null) {
             // Camera follows the actor in the original rectangular map grid (not a diamond transform).
-            float halfW=getWidth()/(2f*tw)+2f;
-            float halfH=getHeight()/(2f*th)+2f;
+            float halfW=getWidth()/(2f*tw);
+            float halfH=getHeight()/(2f*th);
             float cameraX=clampCamera(playerX,map.width,halfW);
             float cameraY=clampCamera(playerY,map.height,halfH);
             int left=Math.max(0,(int)Math.floor(cameraX-halfW)-2);

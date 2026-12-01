@@ -83,6 +83,8 @@ public final class Mir2GameRuntime {
         }
 
         public boolean isMoving() { return moving; }
+        public float targetX() { return toX; }
+        public float targetY() { return toY; }
         private static int clampDirection(int value) { return Math.max(0,Math.min(7,value)); }
     }
 
@@ -111,12 +113,14 @@ public final class Mir2GameRuntime {
                 lastMoveAccepted=packet.optBoolean("ok",false);
                 lastMoveDirection=packet.optInt("direction",-1);
                 if (lastMoveAccepted) {
-                    JSONObject heroPacket=new JSONObject()
-                        .put("type",packet.optBoolean("run",false)?"run":"walk")
-                        .put("direction",lastMoveDirection)
-                        .put("x",packet.optInt("x",Math.round(hero.x)))
-                        .put("y",packet.optInt("y",Math.round(hero.y)));
-                    hero.enqueue(heroPacket);
+                    try {
+                        JSONObject heroPacket=new JSONObject();
+                        heroPacket.put("type",packet.optBoolean("run",false)?"run":"walk");
+                        heroPacket.put("direction",lastMoveDirection);
+                        heroPacket.put("x",packet.optInt("x",Math.round(hero.x)));
+                        heroPacket.put("y",packet.optInt("y",Math.round(hero.y)));
+                        hero.enqueue(heroPacket);
+                    } catch (Exception ignored) { lastMoveAccepted=false; }
                 }
                 continue;
             }
@@ -141,6 +145,15 @@ public final class Mir2GameRuntime {
             actor.updatePacketState(now);
             actor.updateMotionState(now);
         }
+    }
+
+    public void onMoveResult(JSONObject message, boolean running) {
+        if (message==null) return;
+        try {
+            JSONObject normalized=new JSONObject(message.toString());
+            normalized.put("run",running);
+            onSocketMessageRecieve(normalized);
+        } catch (Exception ignored) { }
     }
 
     public ActorState hero() { return hero; }

@@ -21,7 +21,11 @@ public final class Mir2GameView extends View {
     private static final long MAX_BITMAP_CACHE_BYTES = 64L*1024L*1024L;
     private final Map<String, Mir2WixWilReader> libraries = new HashMap<>();
     private String status = "正在读取本地传奇资源…";
-    private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;\n    private int playerSex, playerHair;\n    private boolean stepActive, stepRunning;\n    private float stepStartX, stepStartY, stepTargetX, stepTargetY;\n    private long stepStartedAt, stepDurationMs=540L, nextStepAt;
+    private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
+    private int playerSex, playerHair;
+    private boolean stepActive, stepRunning;
+    private float stepStartX, stepStartY, stepTargetX, stepTargetY;
+    private long stepStartedAt, stepDurationMs=540L, nextStepAt;
     private boolean joystickHeld;
     private long lastFrame;
     private int facing = 4;

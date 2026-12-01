@@ -212,8 +212,8 @@ public final class Mir2GameView extends View {
         float dt=Math.min(0.05f,(now-lastFrame)/1000f); lastFrame=now;
         if(map!=null && movement.isActive()) {
             float speed=movement.getSpeed(2.8f,4.6f);
-            float nx=playerX+movement.getScreenVelocityX(speed)*dt;
-            float ny=playerY+movement.getScreenVelocityY(speed)*dt;
+            float nx=playerX+movement.getMapVelocityX(speed)*dt;
+            float ny=playerY+movement.getMapVelocityY(speed)*dt;
             Mir2MapReader.Tile target=map.at(Math.round(nx),Math.round(ny));
             if(target!=null && target.canStand){playerX=nx;playerY=ny;}
             postInvalidateOnAnimation();
@@ -273,6 +273,9 @@ public final class Mir2GameView extends View {
         drawJoystick(canvas);
         paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);
         canvas.drawText(status,16,getHeight()-16,paint);
+        paint.setColor(0xFFE8D2A0);paint.setTextSize(12*getResources().getDisplayMetrics().density);
+        canvas.drawText(movement.isRunning()?"跑步":"行走",joyBaseX>0?joyBaseX-20:92*getResources().getDisplayMetrics().density,
+                joyBaseY>0?joyBaseY-72:getHeight()-184*getResources().getDisplayMetrics().density,paint);
         paint.setColor(0xFFE8D2A0);paint.setTextSize(16*getResources().getDisplayMetrics().density);
         canvas.drawText("返回",getWidth()-72,42,paint);
     }

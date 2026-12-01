@@ -258,7 +258,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                         android.view.MotionEvent.ACTION_UP -> {
                             v.alpha = 1f
                             serverChosen = true
-                            connection.send("listCharacters")
+                            connection.send("selectServer", JSONObject().put("name", "东夷蛮荒一区"))
                             return@setOnTouchListener true
                         }
                         android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f

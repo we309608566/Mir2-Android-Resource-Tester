@@ -12,6 +12,9 @@ public final class Mir2Movement {
     public void release(){axisX=axisY=0;active=false;}
     public boolean isActive(){return active;}
     public float getMagnitude(){return (float)Math.hypot(axisX,axisY);}
+    /** Inner joystick travel is walking; outer ring engages the original-style run action. */
+    public boolean isRunning(){return active && getMagnitude() >= 0.72f;}
+    public float getSpeed(float walkSpeed,float runSpeed){return isRunning()?runSpeed:walkSpeed;}
     /** Eight directions: 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW. */
     public int direction(){if(!active)return NONE;double a=Math.atan2(axisY,axisX);int d=(int)Math.round(a/(Math.PI/4));return (d+2+8)%8;}
     public float getScreenVelocityX(float speed){return axisX*speed;}

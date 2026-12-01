@@ -517,7 +517,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     override fun onConnected() = runOnUiThread {
-        status.text = "WebSocket 已连接"
+        status.text = "离线模拟连接成功（未连接真实服务器）"
         val action = pendingAction
         pendingAction = "idle"
         if (action != "idle") sendAccount(action)

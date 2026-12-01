@@ -1,0 +1,46 @@
+name: MonoGame Android APK
+
+on:
+  push:
+    branches: ["monogame-mainline"]
+    paths:
+      - "monogame/**"
+      - ".github/workflows/monogame-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android workload
+        run: dotnet workload install android
+
+      - name: Accept Android SDK licenses
+        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+
+      - name: Build MonoGame Android app
+        working-directory: monogame
+        run: dotnet build Mir2.MonoGame.Android.csproj -c Debug -f net8.0-android34.0
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DongYiManHuang-MonoGame-debug
+          path: monogame/bin/Debug/net8.0-android34.0/*.apk
+          if-no-files-found: error

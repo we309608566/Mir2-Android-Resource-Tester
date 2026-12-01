@@ -150,63 +150,110 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
 
     /** First native entry screen: three choices; only single-player proceeds to account login. */
+    /** Three-button selection screen styled from the original 800x600 stone server-selection scene. */
     private fun showMainMenu() {
         val density = resources.displayMetrics.density
         fun d(v: Int) = (v * density).toInt()
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val bg = try { uiAssets?.chrSel(22) } catch (_: Exception) { null }
-        if (bg != null) frame.background = BitmapDrawable(resources, bg).apply { gravity = Gravity.FILL }
-        val shade = TextView(this).apply {
-            text = "東夷蠻荒"
-            textSize = 30f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("serif", Typeface.BOLD)
-            setTextColor(GOLD)
-            setShadowLayer(5f, 2f, 3f, Color.BLACK)
-        }
-        frame.addView(shade, FrameLayout.LayoutParams(-1, d(72), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(65) })
-        val labels = listOf("单机游戏", "联机对战", "游戏存档")
-        val actions = listOf<() -> Unit>(
-            { showLogin(); username.setText(DEMO_ACCOUNT); password.setText(DEMO_PASSWORD); pendingAction = "login"; connection.connectSimulated() },
-            { statusToast("局域网联机入口已保留，当前先完成单机流程") },
-            { statusToast("游戏存档入口已保留，存档功能尚未接入") }
-        )
-        for (i in labels.indices) {
-            val idx = 161 + i
-            val bitmap = try { uiAssets?.prgUse(idx) } catch (_: Exception) { null }
-            val button = FrameLayout(this)
-            if (bitmap != null) {
-                val image = ImageView(this).apply {
-                    setImageBitmap(bitmap)
-                    scaleType = ImageView.ScaleType.FIT_XY
-                }
-                button.addView(image, FrameLayout.LayoutParams(-1, -1))
-            } else {
-                button.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(Color.rgb(66, 48, 30)); setStroke(d(2), GOLD); cornerRadius = d(5).toFloat()
-                }
-            }
-            button.addView(TextView(this).apply {
-                text = labels[i]; textSize = 18f; gravity = Gravity.CENTER
-                setTextColor(Color.rgb(255, 230, 180))
-                typeface = Typeface.create("serif", Typeface.BOLD)
-                setShadowLayer(3f, 1f, 2f, Color.BLACK)
-            }, FrameLayout.LayoutParams(-1, -1))
-            button.setOnTouchListener { v, e ->
-                when (e.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> { v.alpha = 0.72f; v.scaleX = 0.97f; v.scaleY = 0.97f }
-                    android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f; actions[i](); return@setOnTouchListener true }
-                    android.view.MotionEvent.ACTION_CANCEL -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f }
-                }
-                true
-            }
-            val w = bitmap?.width?.coerceIn(170, 280) ?: 230
-            val h = bitmap?.height?.coerceIn(42, 76) ?: 56
-            frame.addView(button, FrameLayout.LayoutParams(d(w), d(h), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                topMargin = d(205 + i * 82)
-            })
-        }
         setContentView(frame)
+        frame.post {
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            fun px(v: Int) = (v * scale).toInt()
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+
+            val background = try { uiAssets?.chrSel(22) } catch (_: Exception) { null }
+            if (background != null) {
+                canvas.addView(ImageView(this).apply {
+                    setImageBitmap(background)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(-1, -1))
+            }
+
+            val stonePanel = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
+            if (stonePanel != null) {
+                canvas.addView(ImageView(this).apply {
+                    setImageBitmap(stonePanel)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(px(stonePanel.width), px(stonePanel.height), Gravity.CENTER))
+            }
+
+            canvas.addView(TextView(this).apply {
+                text = "选择服务器"
+                textSize = 23f * scale
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("serif", Typeface.BOLD)
+                setTextColor(GOLD)
+                setShadowLayer(4f * scale, 1f * scale, 2f * scale, Color.BLACK)
+            }, FrameLayout.LayoutParams(px(300), px(54), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = px(100)
+            })
+
+            val labels = listOf("单机游戏", "联机对战", "游戏存档")
+            val actions = listOf<() -> Unit>(
+                {
+                    showLogin()
+                    username.setText(DEMO_ACCOUNT)
+                    password.setText(DEMO_PASSWORD)
+                    pendingAction = "login"
+                    connection.connectSimulated()
+                },
+                { statusToast("联机对战入口已保留，当前先完成单机流程") },
+                { statusToast("游戏存档入口已保留，存档功能尚未接入") }
+            )
+            for (i in labels.indices) {
+                val bitmap = try { uiAssets?.prgUse(161 + i) } catch (_: Exception) { null }
+                val button = FrameLayout(this)
+                if (bitmap != null) {
+                    button.addView(ImageView(this).apply {
+                        setImageBitmap(bitmap)
+                        scaleType = ImageView.ScaleType.FIT_XY
+                    }, FrameLayout.LayoutParams(-1, -1))
+                } else {
+                    button.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.rgb(66, 48, 30))
+                        setStroke(px(2), GOLD)
+                        cornerRadius = px(5).toFloat()
+                    }
+                }
+                button.addView(TextView(this).apply {
+                    text = labels[i]
+                    textSize = 18f * scale
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.rgb(255, 230, 180))
+                    typeface = Typeface.create("serif", Typeface.BOLD)
+                    setShadowLayer(3f * scale, scale, 2f * scale, Color.BLACK)
+                }, FrameLayout.LayoutParams(-1, -1))
+                button.setOnTouchListener { v, e ->
+                    when (e.action) {
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            v.alpha = 0.72f
+                            v.scaleX = 0.97f
+                            v.scaleY = 0.97f
+                        }
+                        android.view.MotionEvent.ACTION_UP -> {
+                            v.alpha = 1f
+                            v.scaleX = 1f
+                            v.scaleY = 1f
+                            actions[i]()
+                            return@setOnTouchListener true
+                        }
+                        android.view.MotionEvent.ACTION_CANCEL -> {
+                            v.alpha = 1f
+                            v.scaleX = 1f
+                            v.scaleY = 1f
+                        }
+                    }
+                    true
+                }
+                val w = bitmap?.width ?: 230
+                val h = bitmap?.height ?: 56
+                canvas.addView(button, FrameLayout.LayoutParams(px(w), px(h), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                    topMargin = px(218 + i * 70)
+                })
+            }
+        }
     }
 
     /**

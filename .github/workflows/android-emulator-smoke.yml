@@ -1,4 +1,4 @@
-name: Android Emulator Visual Smoke
+name: Android Emulator Launch Smoke
 
 on:
   push:

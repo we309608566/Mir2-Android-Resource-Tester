@@ -3,7 +3,6 @@ import android.graphics.Bitmap
 import android.content.ContentResolver
 import androidx.documentfile.provider.DocumentFile
 import java.io.ByteArrayOutputStream
-import java.io.File
 /** SAF adapter around the native Java WIX/WIL decoder. */
 class WilDecoder(private val resolver: ContentResolver, private val wixFile: DocumentFile, private val wilFile: DocumentFile) {
  data class ImageInfo(val index:Int,val width:Int,val height:Int,val offsetX:Int,val offsetY:Int,val bits:Int)
@@ -12,9 +11,8 @@ class WilDecoder(private val resolver: ContentResolver, private val wixFile: Doc
  var info:LibraryInfo?=null; private set
  fun load(maxBytes:Int=128*1024*1024):LibraryInfo {
   val wix=readAll(wixFile,32*1024*1024)
-  val wilPath=File(wilFile.uri.path ?: throw IllegalArgumentException("无法解析本地 WIL 路径：${wilFile.name}"))
-  require(wilPath.length()<=maxBytes){"文件过大：${wilFile.name}（${wilPath.length()} 字节）"}
-  val reader=Mir2WixWilReader.open(wix,wilPath,Mir2Palette.rgba())
+  val wilBytes=readAll(wilFile,maxBytes)
+  val reader=Mir2WixWilReader.open(wix,wilBytes)
   val images=ArrayList<ImageInfo>(reader.imageCount())
   for(i in 0 until reader.imageCount()){val im=reader.imageInfo(i);images.add(if(im==null) ImageInfo(i,0,0,0,0,0) else ImageInfo(i,im.width,im.height,im.px,im.py,im.bits))}
   engine=reader

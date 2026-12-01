@@ -43,7 +43,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var serverChosen = false
 
     companion object {
-        private const val SERVER_URL = "http://127.0.0.1:8080"
         private const val FILE_PERMISSION_REQUEST = 7301
         private val BG = Color.rgb(25, 21, 16)
         private val GOLD = Color.rgb(214, 180, 117)
@@ -165,7 +164,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         frame.addView(shade, FrameLayout.LayoutParams(-1, d(72), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(65) })
         val labels = listOf("单机游戏", "局域网联机", "游戏存档")
         val actions = listOf<() -> Unit>(
-            { showLogin(); connection.connect(SERVER_URL) },
+            { showLogin(); connection.connectSimulated() },
             { statusToast("局域网联机入口已保留，当前先完成单机流程") },
             { statusToast("游戏存档入口已保留，存档功能尚未接入") }
         )
@@ -410,7 +409,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         pendingAction = type
         if (connection.connected) sendAccount(type) else {
             status.text = "正在连接游戏服务…"
-            connection.connect(SERVER_URL)
+            connection.connectSimulated()
         }
     }
 

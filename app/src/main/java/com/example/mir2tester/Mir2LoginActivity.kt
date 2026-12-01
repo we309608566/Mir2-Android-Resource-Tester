@@ -535,6 +535,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     showServerSelection()
                 } else status.text = "登录失败：" + message.optString("error", "账号或密码错误")
             }
+            "serverSelectionResult" -> {
+                status.text = "已收到选区成功响应（SM_SELECTSERVER_OK / 530），正在查询角色列表…"
+                connection.send("listCharacters")
+            }
             "characterList" -> {
                 if (!serverChosen) { showServerSelection(); return@runOnUiThread }
                 characters = message.optJSONArray("characters") ?: JSONArray()
@@ -549,6 +553,15 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
             "deleteCharacterResult" -> connection.send("listCharacters")
             "enterGameResult" -> if (!message.optBoolean("ok")) status.text = "进入游戏失败：" + message.optString("error")
+            "startPlay" -> {
+                status.text = "已收到进入游戏响应（SM_STARTPLAY / 525），正在完成游戏服务器握手…"
+                if (!connection.completeRunServerLogin()) {
+                    status.text = "游戏服务器握手阶段状态不正确，请返回角色选择重试"
+                }
+            }
+            "gameLogon" -> {
+                status.text = "已收到游戏登录确认（SM_LOGON / 50），正在初始化地图…"
+            }
             "notice" -> showNotice(message.optJSONArray("lines") ?: JSONArray())
             "enterGame" -> {
                 // Server has acknowledged entry: hand off to the native resource-backed game viewport.

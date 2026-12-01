@@ -211,24 +211,32 @@ public final class Mir2GameView extends View {
         if(lastFrame==0)lastFrame=now;
         float dt=Math.min(0.05f,(now-lastFrame)/1000f); lastFrame=now;
         if(map!=null && movement.isActive()) {
-            float nx=playerX+movement.getScreenVelocityX(2.8f)*dt;
-            float ny=playerY+movement.getScreenVelocityY(2.8f)*dt;
+            float speed=movement.getSpeed(2.8f,4.6f);
+            float nx=playerX+movement.getScreenVelocityX(speed)*dt;
+            float ny=playerY+movement.getScreenVelocityY(speed)*dt;
             Mir2MapReader.Tile target=map.at(Math.round(nx),Math.round(ny));
             if(target!=null && target.canStand){playerX=nx;playerY=ny;}
             postInvalidateOnAnimation();
         }
-        canvas.drawColor(Color.rgb(25,32,24));
-        scale=Math.min(getWidth()/800f,getHeight()/480f);
+        canvas.drawColor(Color.rgb(19,25,20));
+        // Use the full available gameplay viewport. The 48x32 tile geometry is
+        // projected as an isometric diamond instead of stretching a static map.
+        scale=Math.max(0.55f,Math.min(getWidth()/960f,getHeight()/540f));
         float tw=48*scale, th=32*scale;
-        float cx=getWidth()/2f, cy=getHeight()*0.43f;
+        float cx=getWidth()/2f, cy=getHeight()*0.46f;
         if(map!=null) {
-            int radiusX=(int)(getWidth()/tw/2)+2, radiusY=(int)(getHeight()/th/2)+3;
-            int left=Math.max(0,(int)playerX-radiusX), right=Math.min(map.width-1,(int)playerX+radiusX);
-            int top=Math.max(0,(int)playerY-radiusY), bottom=Math.min(map.height-1,(int)playerY+radiusY);
+            // One screen pixel can be reached by changes in either map axis.
+            // Expand both world-axis ranges enough to cover all four viewport corners.
+            int worldRadius=(int)Math.ceil((getWidth()/(48f*scale)+getHeight()/(32f*scale))*0.72f)+3;
+            float cameraX=clampCamera(playerX,map.width,worldRadius);
+            float cameraY=clampCamera(playerY,map.height,worldRadius);
+            int left=Math.max(0,(int)Math.floor(cameraX)-worldRadius), right=Math.min(map.width-1,(int)Math.ceil(cameraX)+worldRadius);
+            int top=Math.max(0,(int)Math.floor(cameraY)-worldRadius), bottom=Math.min(map.height-1,(int)Math.ceil(cameraY)+worldRadius);
             // Ground layers are drawn first, matching the HTML5 client's two-pass tile order.
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
                 Mir2MapReader.Tile t=map.at(x,y);
-                float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
+                float sx=cx+((x-cameraX)-(y-cameraY))*24f*scale-24f*scale;
+                float sy=cy+((x-cameraX)+(y-cameraY))*16f*scale-16f*scale;
                 if((x&1)==0 && (y&1)==0) drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
             }
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
@@ -259,11 +267,20 @@ public final class Mir2GameView extends View {
         canvas.drawText("返回",getWidth()-72,42,paint);
     }
 
+    private static float clampCamera(float value,int mapSize,int radius) {
+        if(mapSize<=1)return 0f;
+        int safeRadius=Math.min(radius,Math.max(0,(mapSize-1)/2));
+        float min=safeRadius, max=mapSize-1-safeRadius;
+        if(min>max)return (mapSize-1)/2f;
+        return Math.max(min,Math.min(max,value));
+    }
+
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
         float x=cx-24*scale,y=cy-12*scale;
         if(hum!=null) {
-            Mir2ActorAnimation.Action action = movement.isActive()
-                    ? Mir2ActorAnimation.Action.WALK : Mir2ActorAnimation.Action.STAND;
+            Mir2ActorAnimation.Action action = !movement.isActive()
+                    ? Mir2ActorAnimation.Action.STAND
+                    : movement.isRunning() ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK;
             int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
                     movement.isActive() ? walkStartedAt : 0L, 0L);
             // The HTML5 ActorSprite uses 600 frames per human appearance.

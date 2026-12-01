@@ -177,13 +177,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
-            val sx = frame.width / 800f
-            val sy = frame.height / 600f
-            val textScale = (sx + sy) / 2f
-            fun pxX(v: Int) = (v * sx).toInt()
-            fun pxY(v: Int) = (v * sy).toInt()
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            val textScale = scale
+            fun pxX(v: Int) = (v * scale).toInt()
+            fun pxY(v: Int) = (v * scale).toInt()
             val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
+            frame.addView(canvas, FrameLayout.LayoutParams(pxX(800), pxY(600), Gravity.CENTER))
 
             // Original MShare/Share mapping: WMainImages is Data/Prguse.wil.
             val panel = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
@@ -525,13 +525,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
-            val sx = frame.width / 800f
-            val sy = frame.height / 600f
-            val textScale = (sx + sy) / 2f
-            fun pxX(v: Int) = (v * sx).toInt()
-            fun pxY(v: Int) = (v * sy).toInt()
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            val textScale = scale
+            fun pxX(v: Int) = (v * scale).toInt()
+            fun pxY(v: Int) = (v * scale).toInt()
             val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
+            frame.addView(canvas, FrameLayout.LayoutParams(pxX(800), pxY(600), Gravity.CENTER))
 
             // Original Share.pas maps Main/WMainImages to Data/Prguse.wil; index 65 is the scene backdrop.
             val background = try { uiAssets?.main(65) } catch (_: Exception) { null }
@@ -711,12 +711,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
-            val sx = frame.width / 800f
-            val sy = frame.height / 600f
-            fun pxX(v: Int) = (v * sx).toInt()
-            fun pxY(v: Int) = (v * sy).toInt()
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            fun pxX(v: Int) = (v * scale).toInt()
+            fun pxY(v: Int) = (v * scale).toInt()
             val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
+            frame.addView(canvas, FrameLayout.LayoutParams(pxX(800), pxY(600), Gravity.CENTER))
             val sceneBg = try { uiAssets?.prgUse(65) } catch (_: Exception) { null }
             if (sceneBg != null) canvas.addView(ImageView(this).apply {
                 setImageBitmap(sceneBg); scaleType = ImageView.ScaleType.FIT_XY
@@ -836,12 +836,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
-            val sx = frame.width / 800f
-            val sy = frame.height / 600f
-            fun pxX(v: Int) = (v * sx).toInt()
-            fun pxY(v: Int) = (v * sy).toInt()
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            fun pxX(v: Int) = (v * scale).toInt()
+            fun pxY(v: Int) = (v * scale).toInt()
             val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
+            frame.addView(canvas, FrameLayout.LayoutParams(pxX(800), pxY(600), Gravity.CENTER))
             val panel = try { uiAssets?.prgUse(360) } catch (_: Exception) { null }
             if (panel == null) {
                 statusToast("公告窗口素材 Prguse[360] 未加载：${uiAssetError ?: "请检查 Data/Prguse.wil"}")

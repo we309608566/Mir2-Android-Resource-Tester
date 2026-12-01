@@ -15,13 +15,13 @@ public final class Mir2GameView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
     private Mir2MapReader.MapData map;
-    private Mir2WixWilReader tiles, smtiles, objects, hum;
+    private Mir2WixWilReader tiles, smtiles, objects, hum, hairLib, weaponLib;
     private final LinkedHashMap<String, Bitmap> cache = new LinkedHashMap<>(128,0.75f,true);
     private long cachedBitmapBytes;
     private static final long MAX_BITMAP_CACHE_BYTES = 64L*1024L*1024L;
     private final Map<String, Mir2WixWilReader> libraries = new HashMap<>();
     private String status = "正在读取本地传奇资源…";
-    private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
+    private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;\n    private int playerSex, playerHair;\n    private boolean stepActive, stepRunning;\n    private float stepStartX, stepStartY, stepTargetX, stepTargetY;\n    private long stepStartedAt, stepDurationMs=540L, nextStepAt;
     private boolean joystickHeld;
     private long lastFrame;
     private int facing = 4;
@@ -29,9 +29,15 @@ public final class Mir2GameView extends View {
     private float scale = 1f;
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
+        this(context,root,onExit,0,0);
+    }
+
+    public Mir2GameView(Context context, DocumentFile root, Runnable onExit,int sex,int hair) {
         super(context);
         this.root = root;
         this.onExit = onExit;
+        this.playerSex=Math.max(0,Math.min(1,sex));
+        this.playerHair=Math.max(0,Math.min(9,hair));
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setFocusable(true);
         loadResources();
@@ -57,6 +63,8 @@ public final class Mir2GameView extends View {
             smtiles = openLibrary(files, "smtiles");
             objects = openLibrary(files, "objects");
             hum = openLibrary(files, "hum");
+            hairLib = openLibrary(files, "hair");
+            weaponLib = openLibrary(files, "weapon");
             loadReferencedLibraries(files, map);
             status = "地图 " + map.width + "×" + map.height + " · MAP " + map.bytesPerTile + " bytes/tile"
                     + " · tiles " + (tiles!=null) + " · smtiles " + (smtiles!=null)
@@ -183,20 +191,29 @@ public final class Mir2GameView extends View {
     }
 
     /** Object-layer animation and additive blend placement mirror frontend/map/MapActor.mjs. */
-    private void drawObjectLayer(Canvas c, Mir2MapReader.Tile tile, int gx, int gy, float left, float top, long now) {
-        if(tile.object<0)return;
+    /** Draw one foreground pass using original Delphi object sizing and WIL anchors. */
+    private void drawObjectLayer(Canvas c, Mir2MapReader.Tile tile, float left, float top, long now, boolean smallOnly) {
+        if(tile==null || tile.object<0)return;
         Mir2WixWilReader target=library(objects,"objects",tile.objectFile);
-        String suffix=tile.objectFile==0?"":String.valueOf(tile.objectFile);
-        int image=tile.object;
-        if(tile.animation>0) image+=(int)((now/200L)%tile.animation);
-        Bitmap bitmap=texture(target,"objects"+suffix,image);
+        if(target==null)return;
+        int image=tile.object+tile.doorImageOffset;
+        if(tile.animation>0) {
+            int tick=Math.max(0,tile.animationTick);
+            int cycle=tile.animation*(1+tick);
+            int frame=cycle>0?(int)((now/50L)%cycle)/(1+tick):0;
+            image+=frame;
+        }
+        Mir2WixWilReader.Image info;
+        try { info=target.imageInfo(image); } catch(Exception ignored) { return; }
+        if(info==null)return;
+        boolean small=info.width==48 && info.height==32;
+        if(smallOnly!=small)return;
+        Bitmap bitmap=texture(target,"objects"+(tile.objectFile==0?"":tile.objectFile),image);
         if(bitmap==null)return;
         float x=left, y=top+32*scale-bitmap.getHeight()*scale;
-        if(tile.animation>0 && tile.blend) {
-            try {
-                Mir2WixWilReader.Image info=target.imageInfo(image);
-                if(info!=null){x=left+(info.px-2)*scale;y=top+(info.py-68)*scale;}
-            } catch(Exception ignored) {}
+        if(tile.blend) {
+            x=left+(info.px-2)*scale;
+            y=top+(info.py-68)*scale;
             paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
             c.drawBitmap(bitmap,null,new RectF(x,y,x+bitmap.getWidth()*scale,y+bitmap.getHeight()*scale),paint);
             paint.setXfermode(null);
@@ -205,108 +222,161 @@ public final class Mir2GameView extends View {
         }
     }
 
+    private void beginTileStep(long now) {
+        int dir=movement.direction();
+        if(dir<0)return;
+        final int[] dx={0,1,1,1,0,-1,-1,-1};
+        final int[] dy={-1,-1,0,1,1,1,0,-1};
+        int sx=Math.round(playerX), sy=Math.round(playerY);
+        stepRunning=movement.isRunning();
+        int distance=stepRunning?2:1;
+        for(int n=1;n<=distance;n++) {
+            Mir2MapReader.Tile next=map.at(sx+dx[dir]*n,sy+dy[dir]*n);
+            if(next==null || !next.canStand) {
+                nextStepAt=now+160L;
+                return;
+            }
+        }
+        stepStartX=playerX; stepStartY=playerY;
+        stepTargetX=sx+dx[dir]*distance; stepTargetY=sy+dy[dir]*distance;
+        stepStartedAt=now;
+        stepDurationMs=stepRunning?720L:540L;
+        walkStartedAt=now;
+        stepActive=true;
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         long now=SystemClock.uptimeMillis();
         if(lastFrame==0)lastFrame=now;
-        float dt=Math.min(0.05f,(now-lastFrame)/1000f); lastFrame=now;
-        if(map!=null && movement.isActive()) {
-            float speed=movement.getSpeed(2.8f,4.6f);
-            float nx=playerX+movement.getMapVelocityX(speed)*dt;
-            float ny=playerY+movement.getMapVelocityY(speed)*dt;
-            Mir2MapReader.Tile target=map.at(Math.round(nx),Math.round(ny));
-            if(target!=null && target.canStand){playerX=nx;playerY=ny;}
-            postInvalidateOnAnimation();
+        lastFrame=now;
+
+        if(map!=null) {
+            if(movement.isActive()) {
+                int dir=movement.direction();
+                if(dir!=Mir2Movement.NONE)facing=dir;
+            }
+            if(stepActive) {
+                float p=Math.min(1f,(now-stepStartedAt)/(float)stepDurationMs);
+                playerX=stepStartX+(stepTargetX-stepStartX)*p;
+                playerY=stepStartY+(stepTargetY-stepStartY)*p;
+                if(p>=1f) {
+                    playerX=stepTargetX; playerY=stepTargetY;
+                    stepActive=false; nextStepAt=now;
+                }
+            }
+            if(!stepActive && movement.isActive() && now>=nextStepAt) beginTileStep(now);
+            if(stepActive || movement.isActive()) postInvalidateOnAnimation();
         }
+
         canvas.drawColor(Color.rgb(19,25,20));
-        // Use the full available gameplay viewport. The 48x32 tile geometry is
-        // projected as an isometric diamond instead of stretching a static map.
-        scale=Math.max(0.55f,Math.min(getWidth()/960f,getHeight()/540f));
+        // Keep original 48x32 cell proportions; scale to the full Android viewport without letterboxing.
+        scale=Math.max(0.45f,Math.min(getWidth()/800f,getHeight()/480f));
         float tw=48*scale, th=32*scale;
         float cx=getWidth()/2f, cy=getHeight()*0.46f;
         if(map!=null) {
-            // One screen pixel can be reached by changes in either map axis.
-            // Expand both world-axis ranges enough to cover all four viewport corners.
-            int worldRadius=(int)Math.ceil((getWidth()/(48f*scale)+getHeight()/(32f*scale))*0.72f)+3;
-            float cameraX=clampCamera(playerX,map.width,worldRadius);
-            float cameraY=clampCamera(playerY,map.height,worldRadius);
-            int left=Math.max(0,(int)Math.floor(cameraX)-worldRadius), right=Math.min(map.width-1,(int)Math.ceil(cameraX)+worldRadius);
-            int top=Math.max(0,(int)Math.floor(cameraY)-worldRadius), bottom=Math.min(map.height-1,(int)Math.ceil(cameraY)+worldRadius);
-            // Ground and middle layers are complete tile passes.
+            // Camera follows the actor in the original rectangular map grid (not a diamond transform).
+            float halfW=getWidth()/(2f*tw)+2f;
+            float halfH=getHeight()/(2f*th)+2f;
+            float cameraX=clampCamera(playerX,map.width,halfW);
+            float cameraY=clampCamera(playerY,map.height,halfH);
+            int left=Math.max(0,(int)Math.floor(cameraX-halfW)-2);
+            int right=Math.min(map.width-1,(int)Math.ceil(cameraX+halfW)+2);
+            int top=Math.max(0,(int)Math.floor(cameraY-halfH)-2);
+            int bottom=Math.min(map.height-1,(int)Math.ceil(cameraY+halfH)+2);
+
+            // Delphi PlayScn.DrawTileMap: 2x2 ground tiles only on even/even cells.
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+                if((x&1)!=0 || (y&1)!=0)continue;
                 Mir2MapReader.Tile t=map.at(x,y);
-                float sx=cx+((x-cameraX)-(y-cameraY))*24f*scale-24f*scale;
-                float sy=cy+((x-cameraX)+(y-cameraY))*16f*scale-16f*scale;
+                float sx=cx+(x-cameraX)*tw-24*scale;
+                float sy=cy+(y-cameraY)*th-16*scale;
                 drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
             }
+            // Small ground overlay tiles are drawn for every cell.
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
                 Mir2MapReader.Tile t=map.at(x,y);
-                float sx=cx+((x-cameraX)-(y-cameraY))*24f*scale-24f*scale;
-                float sy=cy+((x-cameraX)+(y-cameraY))*16f*scale-16f*scale;
+                float sx=cx+(x-cameraX)*tw-24*scale;
+                float sy=cy+(y-cameraY)*th-16*scale;
                 drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
             }
-            // Isometric foreground ordering follows diagonals of x+y.
-            int playerDiagonal=Math.round(playerX+playerY);
+            // First foreground pass: 48x32 objects across the whole visible region.
+            for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+                Mir2MapReader.Tile t=map.at(x,y);
+                float sx=cx+(x-cameraX)*tw-24*scale;
+                float sy=cy+(y-cameraY)*th-16*scale;
+                drawObjectLayer(canvas,t,sx,sy,now,true);
+            }
+            // Second pass: tall objects then actors, row by row (y increases toward the viewer).
+            int playerRow=Math.round(playerY);
             boolean playerDrawn=false;
-            for(int diagonal=left+top;diagonal<=right+bottom;diagonal++) {
+            for(int y=top;y<=bottom;y++) {
                 for(int x=left;x<=right;x++) {
-                    int y=diagonal-x;
-                    if(y<top || y>bottom) continue;
                     Mir2MapReader.Tile t=map.at(x,y);
-                    float sx=cx+((x-cameraX)-(y-cameraY))*24f*scale-24f*scale;
-                    float sy=cy+((x-cameraX)+(y-cameraY))*16f*scale-16f*scale;
-                    drawObjectLayer(canvas,t,x,y,sx,sy,now);
+                    float sx=cx+(x-cameraX)*tw-24*scale;
+                    float sy=cy+(y-cameraY)*th-16*scale;
+                    drawObjectLayer(canvas,t,sx,sy,now,false);
                 }
-                if(!playerDrawn && diagonal>=playerDiagonal) {
-                    float playerScreenX=cx+((playerX-cameraX)-(playerY-cameraY))*24f*scale;
-                    float playerScreenY=cy+((playerX-cameraX)+(playerY-cameraY))*16f*scale;
-                    drawPlayer(canvas,playerScreenX,playerScreenY,tw,th,now);
+                if(!playerDrawn && y>=playerRow) {
+                    drawPlayer(canvas,cx,cy,tw,th,now);
                     playerDrawn=true;
                 }
             }
-            if(!playerDrawn) {
-                float playerScreenX=cx+((playerX-cameraX)-(playerY-cameraY))*24f*scale;
-                float playerScreenY=cy+((playerX-cameraX)+(playerY-cameraY))*16f*scale;
-                drawPlayer(canvas,playerScreenX,playerScreenY,tw,th,now);
-            }
+            if(!playerDrawn)drawPlayer(canvas,cx,cy,tw,th,now);
         }
+
         drawJoystick(canvas);
         paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);
         canvas.drawText(status,16,getHeight()-16,paint);
         paint.setColor(0xFFE8D2A0);paint.setTextSize(12*getResources().getDisplayMetrics().density);
-        canvas.drawText(movement.isRunning()?"跑步":"行走",joyBaseX>0?joyBaseX-20:92*getResources().getDisplayMetrics().density,
+        canvas.drawText((stepActive?stepRunning:movement.isRunning())?"跑步":"行走",
+                joyBaseX>0?joyBaseX-20:92*getResources().getDisplayMetrics().density,
                 joyBaseY>0?joyBaseY-72:getHeight()-184*getResources().getDisplayMetrics().density,paint);
         paint.setColor(0xFFE8D2A0);paint.setTextSize(16*getResources().getDisplayMetrics().density);
         canvas.drawText("返回",getWidth()-72,42,paint);
     }
 
-    private static float clampCamera(float value,int mapSize,int radius) {
+    private static float clampCamera(float value,int mapSize,float halfVisible) {
         if(mapSize<=1)return 0f;
-        int safeRadius=Math.min(radius,Math.max(0,(mapSize-1)/2));
-        float min=safeRadius, max=mapSize-1-safeRadius;
-        if(min>max)return (mapSize-1)/2f;
+        float min=halfVisible, max=mapSize-1-halfVisible;
+        if(max<min)return (mapSize-1)/2f;
         return Math.max(min,Math.min(max,value));
     }
 
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
-        float x=cx-24*scale,y=cy-12*scale;
+        float x=cx-24*scale,y=cy-16*scale;
+        boolean moving=stepActive;
+        Mir2ActorAnimation.Action action = !moving
+                ? Mir2ActorAnimation.Action.STAND
+                : stepRunning ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK;
+        int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
+                moving ? walkStartedAt : 0L, 0L);
+        int bodyIndex=600*playerSex+frame;
+        boolean drawn=false;
         if(hum!=null) {
-            Mir2ActorAnimation.Action action = !movement.isActive()
-                    ? Mir2ActorAnimation.Action.STAND
-                    : movement.isRunning() ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK;
-            int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
-                    movement.isActive() ? walkStartedAt : 0L, 0L);
-            // The HTML5 ActorSprite uses 600 frames per human appearance.
-            // Appearance 0 is the default base body until character equipment is supplied.
-            int index = 600 * 0 + frame;
-            Bitmap b=texture(hum,"hum",index);
-            if(b!=null){Mir2WixWilReader.Image info=null;try{info=hum.imageInfo(index);}catch(Exception ignored){}
+            Bitmap body=texture(hum,"hum",bodyIndex);
+            if(body!=null) {
+                Mir2WixWilReader.Image info=null;try{info=hum.imageInfo(bodyIndex);}catch(Exception ignored){}
                 float px=info==null?0:info.px*scale, py=info==null?0:info.py*scale;
-                c.drawBitmap(b,x+px,y+py,null);return;}
+                c.drawBitmap(body,x+px,y+py,null);
+                drawn=true;
+            }
         }
-        paint.setColor(Color.rgb(244,205,120));paint.setStyle(Paint.Style.FILL);
-        c.drawCircle(cx,cy,9*scale,paint);
-        paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",cx-5*scale,cy+4*scale,paint);
+        if(playerHair>0 && hairLib!=null) {
+            int hairIndex=600*(playerHair*2+playerSex)+frame;
+            Bitmap hair=texture(hairLib,"hair",hairIndex);
+            if(hair!=null) {
+                Mir2WixWilReader.Image info=null;try{info=hairLib.imageInfo(hairIndex);}catch(Exception ignored){}
+                float px=info==null?0:info.px*scale, py=info==null?0:info.py*scale;
+                c.drawBitmap(hair,x+px,y+py,null);
+                drawn=true;
+            }
+        }
+        if(!drawn) {
+            paint.setColor(Color.rgb(244,205,120));paint.setStyle(Paint.Style.FILL);
+            c.drawCircle(cx,cy,9*scale,paint);
+            paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",cx-5*scale,cy+4*scale,paint);
+        }
     }
     private void drawJoystick(Canvas c) {
         float bx=joyBaseX>0?joyBaseX:112*getResources().getDisplayMetrics().density;

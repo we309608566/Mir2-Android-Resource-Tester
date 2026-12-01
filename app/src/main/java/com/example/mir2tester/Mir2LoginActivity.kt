@@ -176,68 +176,62 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     /** Three-button selection screen styled from the original 800x600 stone server-selection scene. */
     /** Original server-selection scene: ChrSel backdrop + Prguse[160..162]. */
     private fun showMainMenu() {
-        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        // Never decode WIL bitmaps on the UI thread. Draw a usable mode menu first,
+        // then replace its fallback artwork after background decoding completes.
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.rgb(8, 10, 14)) }
         setContentView(frame)
         frame.post {
             val scale = minOf(frame.width / 800f, frame.height / 600f)
-            if (scale <= 0f) return@post
-            val textScale = scale
-            fun pxX(v: Int) = (v * scale).toInt()
-            fun pxY(v: Int) = (v * scale).toInt()
-            val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(pxX(800), pxY(600), Gravity.CENTER))
-
-            // Original MShare/Share mapping: WMainImages is Data/Prguse.wil.
-            val panel = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
-            val panelX = if (panel != null) (800 - panel.width) / 2 else 0
-            val panelY = if (panel != null) (600 - panel.height) / 2 else 0
-            if (panel != null) {
-                canvas.addView(ImageView(this).apply {
-                    setImageBitmap(panel); scaleType = ImageView.ScaleType.FIT_XY
-                }, FrameLayout.LayoutParams(pxX(panel.width), pxY(panel.height),
-                    Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = pxX(panelX)
-                    topMargin = pxY(panelY)
-                })
-            } else {
-                statusToast("选区石板素材 Prguse[160] 未加载")
+            if (scale <= 0f) {
+                statusToast("选区画布尺寸异常：${frame.width}×${frame.height}")
+                return@post
             }
+            fun px(v: Int) = (v * scale).toInt().coerceAtLeast(1)
+            val canvas = FrameLayout(this).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(31, 35, 43), Color.rgb(9, 13, 20), Color.rgb(35, 29, 23))
+                )
+            }
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
 
-            canvas.addView(TextView(this).apply {
+            // Keep the original 800x600 logical canvas. If an asset fails, controls remain visible.
+            val title = TextView(this).apply {
                 text = "选择游戏模式"
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, 23f * scale)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 25f * scale)
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("serif", Typeface.BOLD)
                 setTextColor(GOLD)
-                setShadowLayer(4f * textScale, textScale, 2f * textScale, Color.BLACK)
-            }, FrameLayout.LayoutParams(pxX(320), pxY(54),
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                topMargin = pxY(105)
-            })
+                setShadowLayer(4f * scale, scale, 2f * scale, Color.BLACK)
+            }
+            canvas.addView(title, FrameLayout.LayoutParams(px(420), px(58),
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(72) })
 
             val labels = listOf("单机游戏", "联机对战", "游戏存档")
+            val buttons = mutableListOf<FrameLayout>()
+            val fallbackButtons = mutableListOf<android.graphics.drawable.Drawable>()
+            val yPositions = listOf(190, 270, 350)
             for (i in labels.indices) {
-                // The first three original server button sprites are WMainImages 161, 162, 163.
-                val bitmap = try { uiAssets?.prgUse(161 + i) } catch (_: Exception) { null }
-                val button = FrameLayout(this)
-                if (bitmap != null) {
-                    button.addView(ImageView(this).apply {
-                        setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_XY
-                    }, FrameLayout.LayoutParams(-1, -1))
-                } else {
-                    button.background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(Color.rgb(66, 48, 30))
-                        setStroke(pxX(2), GOLD)
-                        cornerRadius = pxX(5).toFloat()
-                    }
+                val fallback = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.rgb(86, 69, 48), Color.rgb(39, 34, 30), Color.rgb(86, 69, 48))
+                ).apply {
+                    setStroke(px(2), Color.rgb(184, 145, 82))
+                    cornerRadius = px(5).toFloat()
+                }
+                fallbackButtons.add(fallback)
+                val button = FrameLayout(this).apply {
+                    background = fallback
+                    isClickable = true
+                    isFocusable = true
                 }
                 button.addView(TextView(this).apply {
                     text = labels[i]
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 17f * scale)
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 20f * scale)
                     gravity = Gravity.CENTER
                     setTextColor(Color.rgb(255, 230, 180))
                     typeface = Typeface.create("serif", Typeface.BOLD)
-                    setShadowLayer(3f * textScale, textScale, 2f * textScale, Color.BLACK)
+                    setShadowLayer(3f * scale, scale, 2f * scale, Color.BLACK)
                 }, FrameLayout.LayoutParams(-1, -1))
                 button.setOnClickListener {
                     when (i) {
@@ -254,17 +248,50 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                         2 -> statusToast("游戏存档入口已保留，存档功能尚未接入")
                     }
                 }
-                val bw = bitmap?.width ?: 230
-                val bh = bitmap?.height ?: 56
-                // Delphi FState.pas: DSServer1/2/3 use Prguse[161..163]
-                // at their original 800x600 logical positions.
-                val originalPositions = listOf(134 to 102, 236 to 101, 87 to 190)
-                val (originalX, originalY) = originalPositions[i]
-                canvas.addView(button, FrameLayout.LayoutParams(pxX(bw), pxY(bh),
-                    Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = pxX(panelX + originalX)
-                    topMargin = pxY(panelY + originalY)
+                canvas.addView(button, FrameLayout.LayoutParams(px(300), px(58),
+                    Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                    topMargin = px(yPositions[i])
                 })
+                buttons.add(button)
+            }
+
+            // Load original Prguse artwork off the main thread. A bad image/index can no longer
+            // abort drawing the whole menu or leave only the heading visible.
+            val assets = uiAssets
+            if (assets == null) {
+                statusToast("原版选区素材库未初始化：" + (uiAssetError ?: "请检查 /storage/emulated/0/mir2/Prguse.wil/.wix 与 ChrSel.wil/.wix"))
+            } else {
+                Thread({
+                    val panelBitmap = try { assets.prgUse(160) } catch (e: Throwable) { null }
+                    val buttonBitmaps = (161..163).map { index ->
+                        try { assets.prgUse(index) } catch (e: Throwable) { null }
+                    }
+                    runOnUiThread {
+                        if (isFinishing || frame.parent == null) return@runOnUiThread
+                        if (panelBitmap != null) {
+                            val panelView = ImageView(this).apply {
+                                setImageBitmap(panelBitmap)
+                                scaleType = ImageView.ScaleType.FIT_XY
+                            }
+                            canvas.addView(panelView, 0, FrameLayout.LayoutParams(
+                                px(panelBitmap.width), px(panelBitmap.height),
+                                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                            ).apply { topMargin = px((600 - panelBitmap.height) / 2) })
+                        }
+                        for (i in buttonBitmaps.indices) {
+                            val bitmap = buttonBitmaps[i] ?: continue
+                            val art = ImageView(this).apply {
+                                setImageBitmap(bitmap)
+                                scaleType = ImageView.ScaleType.FIT_XY
+                            }
+                            buttons[i].addView(art, 0, FrameLayout.LayoutParams(-1, -1))
+                            buttons[i].background = null
+                        }
+                        if (panelBitmap == null || buttonBitmaps.any { it == null }) {
+                            statusToast("选区素材部分未解码，已保留可操作按钮；请检查 WIL/WIX 索引")
+                        }
+                    }
+                }, "mir2-menu-assets").start()
             }
         }
     }

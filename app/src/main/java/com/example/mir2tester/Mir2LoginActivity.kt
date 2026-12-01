@@ -43,6 +43,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var uiAssets: Mir2UiAssets? = null
     private var uiAssetError: String? = null
     private var serverChosen = false
+    private var createJob = 0
+    private var createSex = 0
+    private var createHair = 1
     companion object {
         private const val DEMO_ACCOUNT = "mir2demo"
         private const val DEMO_PASSWORD = "mir2demo"
@@ -674,36 +677,180 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
     }
 
+    /** Original FState.pas character creation window: Prguse 73-80, 62 and 64. */
     private fun showCreateDialog() {
-        val name = edit("角色名称（最多 14 字符）")
-        val job = spinner(listOf("武士", "魔法师", "道士"))
-        val sex = spinner(listOf("男", "女"))
-        val hair = spinner((0..9).map { "发型 " + it })
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8))
-            addView(name); addView(job); addView(sex); addView(hair)
-        }
-        AlertDialog.Builder(this).setTitle("创建角色").setView(panel)
-            .setPositiveButton("确定") { _, _ ->
-                val n = name.text.toString().trim()
-                if (n.isBlank()) status.text = "请输入角色名称"
-                else {
-                    val payload = JSONObject().put("name", n).put("job", job.selectedItemPosition)
-                        .put("sex", sex.selectedItemPosition).put("hair", hair.selectedItemPosition)
-                    connection.send("createCharacter", payload)
-                    status.text = "正在创建角色…"
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        setContentView(frame)
+        frame.post {
+            val sx = frame.width / 800f
+            val sy = frame.height / 600f
+            fun pxX(v: Int) = (v * sx).toInt()
+            fun pxY(v: Int) = (v * sy).toInt()
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
+            val sceneBg = try { uiAssets?.prgUse(65) } catch (_: Exception) { null }
+            if (sceneBg != null) canvas.addView(ImageView(this).apply {
+                setImageBitmap(sceneBg); scaleType = ImageView.ScaleType.FIT_XY
+            }, FrameLayout.LayoutParams(-1, -1))
+
+            val panel = try { uiAssets?.prgUse(73) } catch (_: Exception) { null }
+            if (panel == null) {
+                statusToast("创建角色窗口素材 Prguse[73] 未加载：\${uiAssetError ?: "请检查 Data/Prguse.wil"}")
+                return@post
+            }
+            val panelX = (800 - panel.width) / 2
+            val panelY = (600 - panel.height) / 2
+            canvas.addView(ImageView(this).apply {
+                setImageBitmap(panel); scaleType = ImageView.ScaleType.FIT_XY
+            }, FrameLayout.LayoutParams(pxX(panel.width), pxY(panel.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = pxX(panelX); topMargin = pxY(panelY)
+            })
+
+            val name = edit("角色名称").apply {
+                textSize = 13f
+                setPadding(pxX(4), 0, pxX(4), 0)
+                setBackgroundColor(Color.rgb(28, 24, 19))
+                setTextColor(Color.WHITE)
+            }
+            canvas.addView(name, FrameLayout.LayoutParams(pxX(137), pxY(20),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = pxX(panelX + 71)
+                topMargin = pxY(panelY + 107)
+            })
+
+            val selectionLayer = FrameLayout(this)
+            canvas.addView(selectionLayer, FrameLayout.LayoutParams(-1, -1))
+            fun assetButton(index: Int, x: Int, y: Int, action: () -> Unit): ImageButton? {
+                val bitmap = try { uiAssets?.prgUse(index) } catch (_: Exception) { null } ?: return null
+                val b = ImageButton(this).apply {
+                    setImageBitmap(bitmap)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setOnClickListener { action() }
                 }
-            }.setNegativeButton("取消", null).show()
+                canvas.addView(b, FrameLayout.LayoutParams(pxX(bitmap.width), pxY(bitmap.height),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = pxX(panelX + x)
+                    topMargin = pxY(panelY + y)
+                })
+                return b
+            }
+            fun refreshSelectedOverlays() {
+                selectionLayer.removeAllViews()
+                val chosen = listOf(
+                    Triple(if (createJob == 0) 55 else if (createJob == 1) 56 else 57,
+                        if (createJob == 0) 48 else if (createJob == 1) 93 else 138, 157),
+                    Triple(if (createSex == 0) 58 else 59, if (createSex == 0) 93 else 138, 231)
+                )
+                for ((index, x, y) in chosen) {
+                    val bitmap = try { uiAssets?.prgUse(index) } catch (_: Exception) { null } ?: continue
+                    selectionLayer.addView(ImageView(this).apply {
+                        setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_XY
+                    }, FrameLayout.LayoutParams(pxX(bitmap.width), pxY(bitmap.height),
+                        Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = pxX(panelX + x)
+                        topMargin = pxY(panelY + y)
+                    })
+                }
+            }
+            assetButton(74, 48, 157) { createJob = 0; refreshSelectedOverlays() }
+            assetButton(75, 93, 157) { createJob = 1; refreshSelectedOverlays() }
+            assetButton(76, 138, 157) { createJob = 2; refreshSelectedOverlays() }
+            assetButton(77, 93, 231) { createSex = 0; refreshSelectedOverlays() }
+            assetButton(78, 138, 231) { createSex = 1; refreshSelectedOverlays() }
+
+            val hairLabel = TextView(this).apply {
+                text = "发型 $createHair"
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(255, 226, 157))
+                setShadowLayer(2f, 1f, 1f, Color.BLACK)
+            }
+            canvas.addView(hairLabel, FrameLayout.LayoutParams(pxX(65), pxY(26),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = pxX(panelX + 108)
+                topMargin = pxY(panelY + 308)
+            })
+            assetButton(79, 76, 308) {
+                createHair = if (createHair <= 1) 5 else createHair - 1
+                hairLabel.text = "发型 $createHair"
+            }
+            assetButton(80, 170, 308) {
+                createHair = if (createHair >= 5) 1 else createHair + 1
+                hairLabel.text = "发型 $createHair"
+            }
+            assetButton(62, 101, 359) {
+                val n = name.text.toString().trim()
+                if (n.isBlank()) {
+                    statusToast("请输入角色名称")
+                } else {
+                    connection.send("createCharacter", JSONObject().put("name", n)
+                        .put("job", createJob).put("sex", createSex).put("hair", createHair))
+                    statusToast("正在创建角色…")
+                }
+            }
+            assetButton(64, 247, 30) { showCharacters() }
+            refreshSelectedOverlays()
+        }
     }
 
+    /** Original FState.pas notice dialog: WMainImages/Prguse 360-367. */
     private fun showNotice(lines: JSONArray) {
-        val message = (0 until lines.length()).joinToString("\n") { lines.optString(it) }
-        AlertDialog.Builder(this).setTitle("游戏公告")
-            .setMessage(message.ifBlank { "欢迎进入游戏" })
-            .setPositiveButton("确定") { _, _ ->
-                connection.send("noticeOk", JSONObject().put("name", pendingName))
-                status.text = "公告已确认，正在进入游戏…"
-            }.setCancelable(false).show()
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        setContentView(frame)
+        frame.post {
+            val sx = frame.width / 800f
+            val sy = frame.height / 600f
+            fun pxX(v: Int) = (v * sx).toInt()
+            fun pxY(v: Int) = (v * sy).toInt()
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
+            val panel = try { uiAssets?.prgUse(360) } catch (_: Exception) { null }
+            if (panel == null) {
+                statusToast("公告窗口素材 Prguse[360] 未加载：\${uiAssetError ?: "请检查 Data/Prguse.wil"}")
+                return@post
+            }
+            val left = (800 - panel.width) / 2
+            val top = (600 - panel.height) / 2
+            canvas.addView(ImageView(this).apply {
+                setImageBitmap(panel); scaleType = ImageView.ScaleType.FIT_XY
+            }, FrameLayout.LayoutParams(pxX(panel.width), pxY(panel.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = pxX(left); topMargin = pxY(top)
+            })
+            val message = (0 until lines.length()).joinToString("\n") { lines.optString(it) }
+                .ifBlank { "欢迎进入游戏" }
+            canvas.addView(TextView(this).apply {
+                text = message
+                textSize = 13f
+                gravity = Gravity.TOP or Gravity.LEFT
+                setTextColor(Color.WHITE)
+                setShadowLayer(2f, 1f, 1f, Color.BLACK)
+            }, FrameLayout.LayoutParams(pxX(panel.width - 40), pxY(panel.height - 66),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = pxX(left + 20)
+                topMargin = pxY(top + 28)
+            })
+            val ok = try { uiAssets?.prgUse(361) } catch (_: Exception) { null }
+            if (ok != null) {
+                canvas.addView(ImageButton(this).apply {
+                    setImageBitmap(ok)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setOnClickListener {
+                        connection.send("noticeOk", JSONObject().put("name", pendingName))
+                        statusToast("公告已确认，正在进入游戏…")
+                    }
+                }, FrameLayout.LayoutParams(pxX(ok.width), pxY(ok.height),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = pxX(left + 28)
+                    topMargin = pxY(top + 126)
+                })
+            } else {
+                statusToast("公告确认按钮 Prguse[361] 未加载")
+            }
+        }
     }
 
     private fun showGame(snapshot: JSONObject) {

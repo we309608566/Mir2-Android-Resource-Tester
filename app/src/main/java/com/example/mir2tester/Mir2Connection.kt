@@ -317,12 +317,18 @@ class Mir2Connection(private val listener: Listener) {
      */
     private fun sendRunLoginHandshake(): Boolean {
         if (!connected || !simulated || phase != Phase.GAME_CONNECTING) return false
-        val handshake = JSONObject()
-            .put("character", activeCharacter)
-            .put("certification", certification)
-            .put("server", selectedServer)
-        Log.i(TAG, "SIM_SEND_RUN_LOGIN payload=$handshake")
-        // The in-memory GameGate accepts this test session deterministically.
+        // ClMain.pas SendRunLogin sends EncodeString("**LoginId/CharName/Certification/CLIENT_VERSION_NUMBER/RUNLOGINCODE")
+        // without a TDefaultMessage envelope. Share.pas defines RUNLOGINCODE=9;
+        // Grobal2.pas defines CLIENT_VERSION_NUMBER=120040918 in this source tree.
+        val runLoginText = "**$currentAccount/$activeCharacter/$certification/$CLIENT_VERSION_NUMBER/$RUN_LOGIN_CODE"
+        val encodedRunLogin = Mir2LegacyProtocol.encode6Bit(Mir2LegacyProtocol.encodeText(runLoginText))
+        val decodedRunLogin = Mir2LegacyProtocol.decode6Bit(encodedRunLogin)
+        if (!decodedRunLogin.contentEquals(Mir2LegacyProtocol.encodeText(runLoginText))) {
+            Log.e(TAG, "SIM_SEND_RUN_LOGIN codec round-trip failed")
+            return false
+        }
+        Log.i(TAG, "SIM_SEND_RUN_LOGIN raw=$runLoginText encodedChars=${encodedRunLogin.length}")
+        // The in-memory GameGate accepts this source-shaped login string deterministically.
         phase = Phase.GAME
         serverPlayerX = 330
         serverPlayerY = 270
@@ -421,6 +427,8 @@ class Mir2Connection(private val listener: Listener) {
 
     companion object {
         private const val TAG = "Mir2LegacySession"
+        private const val CLIENT_VERSION_NUMBER = 120040918
+        private const val RUN_LOGIN_CODE = 9
         @Volatile @JvmField var activeSession: Mir2Connection? = null
     }
 }

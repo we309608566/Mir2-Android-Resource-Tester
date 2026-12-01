@@ -384,6 +384,9 @@ public final class Mir2GameView extends View {
 
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
         float x=cx-24*scale,y=cy-16*scale;
+        // The phone viewport is much wider than the legacy 800x600 client.
+        // Preserve WIL anchors while making the local hero modestly larger on mobile.
+        final float actorScale=scale*1.20f;
         boolean moving=stepActive;
         Mir2ActorAnimation.Action action = !moving
                 ? Mir2ActorAnimation.Action.STAND
@@ -396,13 +399,13 @@ public final class Mir2GameView extends View {
             Bitmap body=texture(hum,"hum",bodyIndex);
             if(body!=null) {
                 Mir2WixWilReader.Image info=null;try{info=hum.imageInfo(bodyIndex);}catch(Exception ignored){}
-                float px=info==null?0:info.px*scale, py=info==null?0:info.py*scale;
+                float px=info==null?0:info.px*actorScale, py=info==null?0:info.py*actorScale;
                 // Delphi TActor.DrawEffSurface places the sprite at tile-origin + WIL px/py.
-                // The map grid is scaled on Android, so scale both the WIL anchor and bitmap.
+                // Scale both the WIL anchor and bitmap; the 1.20 mobile factor is presentation-only.
                 c.drawBitmap(body,null,new RectF(
                         x+px, y+py,
-                        x+px+body.getWidth()*scale,
-                        y+py+body.getHeight()*scale),paint);
+                        x+px+body.getWidth()*actorScale,
+                        y+py+body.getHeight()*actorScale),paint);
                 drawn=true;
             }
         }
@@ -411,11 +414,11 @@ public final class Mir2GameView extends View {
             Bitmap hair=texture(hairLib,"hair",hairIndex);
             if(hair!=null) {
                 Mir2WixWilReader.Image info=null;try{info=hairLib.imageInfo(hairIndex);}catch(Exception ignored){}
-                float px=info==null?0:info.px*scale, py=info==null?0:info.py*scale;
+                float px=info==null?0:info.px*actorScale, py=info==null?0:info.py*actorScale;
                 c.drawBitmap(hair,null,new RectF(
                         x+px, y+py,
-                        x+px+hair.getWidth()*scale,
-                        y+py+hair.getHeight()*scale),paint);
+                        x+px+hair.getWidth()*actorScale,
+                        y+py+hair.getHeight()*actorScale),paint);
                 drawn=true;
             }
         }

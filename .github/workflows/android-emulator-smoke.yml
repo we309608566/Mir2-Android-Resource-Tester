@@ -105,8 +105,8 @@ jobs:
             adb shell wm size > artifacts/display-size.txt
             adb shell wm density > artifacts/display-density.txt
             adb exec-out screencap -p > artifacts/game-viewport.png
-            size="$(adb shell wm size | awk -F': ' '/Physical size/ {print $2}' | tr -d '\\r')"
-            density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2}' | tr -d '\\r')"
+            size="$(adb shell wm size | awk -F': ' '/Physical size/ {print $2}' | tr -d '\r')"
+            density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2}' | tr -d '\r')"
             width="${size%x*}"
             height="${size#*x}"
             dp_scale="$(awk -v d="$density" 'BEGIN { printf "%.4f", d/160 }')"

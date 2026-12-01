@@ -392,7 +392,12 @@ public final class Mir2GameView extends View {
             if(body!=null) {
                 Mir2WixWilReader.Image info=null;try{info=hum.imageInfo(bodyIndex);}catch(Exception ignored){}
                 float px=info==null?0:info.px*scale, py=info==null?0:info.py*scale;
-                c.drawBitmap(body,x+px,y+py,null);
+                // Delphi TActor.DrawEffSurface places the sprite at tile-origin + WIL px/py.
+                // The map grid is scaled on Android, so scale both the WIL anchor and bitmap.
+                c.drawBitmap(body,null,new RectF(
+                        x+px, y+py,
+                        x+px+body.getWidth()*scale,
+                        y+py+body.getHeight()*scale),paint);
                 drawn=true;
             }
         }
@@ -402,7 +407,10 @@ public final class Mir2GameView extends View {
             if(hair!=null) {
                 Mir2WixWilReader.Image info=null;try{info=hairLib.imageInfo(hairIndex);}catch(Exception ignored){}
                 float px=info==null?0:info.px*scale, py=info==null?0:info.py*scale;
-                c.drawBitmap(hair,x+px,y+py,null);
+                c.drawBitmap(hair,null,new RectF(
+                        x+px, y+py,
+                        x+px+hair.getWidth()*scale,
+                        y+py+hair.getHeight()*scale),paint);
                 drawn=true;
             }
         }

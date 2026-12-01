@@ -600,10 +600,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }
                 val actorX = anchor.first + if (slot == 1) 340 else 0
                 val actorY = anchor.second + if (slot == 1) 2 else 0
-                // IntroScn.pas: both selected/unselected actors start at
-                // image 140-80 + job*40 + sex*120 (60 + job*40 + sex*120).
-                // FREEZEFRAME=13; selected unfreezing advances through this 13-frame range.
-                val base = 60 + job * 40 + sex * 120
+                // IntroScn.pas: selected living pose starts at 120-80 (40); frozen
+                // unselected pose starts at 140-80 (60). The selected pose has 16 frames.
+                val base = (if (selected) 40 else 60) + job * 40 + sex * 120
                 val bitmap = try { uiAssets?.chrSel(base) } catch (_: Exception) { null }
                 if (bitmap != null) {
                     val actor = ImageView(this).apply {
@@ -717,7 +716,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 val task = object : Runnable {
                     override fun run() {
                         try { image.setImageBitmap(uiAssets?.chrSel(base + index)) } catch (_: Exception) { }
-                        index = (index + 1) % 13 // FREEZEFRAME=13 in IntroScn.pas; 300ms per original frame
+                        index = (index + 1) % 16 // SELECTEDFRAME=16 in IntroScn.pas; 300ms per original frame
                         characterAnimHandler.postDelayed(this, 300L)
                     }
                 }

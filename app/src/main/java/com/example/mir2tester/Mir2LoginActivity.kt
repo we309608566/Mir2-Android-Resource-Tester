@@ -757,6 +757,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     setImageBitmap(bitmap)
                     scaleType = ImageView.ScaleType.FIT_XY
                     setBackgroundColor(Color.TRANSPARENT)
+                    contentDescription = when (index) {
+                        62 -> "确定"
+                        64 -> "关闭"
+                        else -> "角色素材按钮"
+                    }
                     setOnClickListener { action() }
                 }
                 canvas.addView(b, FrameLayout.LayoutParams(pxX(bitmap.width), pxY(bitmap.height),
@@ -868,6 +873,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     setImageBitmap(ok)
                     scaleType = ImageView.ScaleType.FIT_XY
                     setBackgroundColor(Color.TRANSPARENT)
+                    contentDescription = "确定"
                     setOnClickListener {
                         connection.send("noticeOk", JSONObject().put("name", pendingName))
                         statusToast("公告已确认，正在进入游戏…")

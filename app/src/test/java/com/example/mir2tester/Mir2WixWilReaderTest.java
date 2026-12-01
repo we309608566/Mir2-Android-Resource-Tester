@@ -20,7 +20,9 @@ public class Mir2WixWilReaderTest {
         byte[] wil=new byte[imageOffset+imageHeader+rows.length];
         ByteBuffer w=ByteBuffer.wrap(wil).order(ByteOrder.LITTLE_ENDIAN);
         w.putInt(44,1); // TWMImageHeader.ImageCount
-        w.putInt(48,legacy?0:1); // TWMImageHeader.VerFlag; old format palette begins at 56
+        w.putInt(48,256); // TWMImageHeader.ColorCount
+        w.putInt(52,1024); // TWMImageHeader.PaletteSize
+        w.putInt(56,legacy?0:1); // TWMImageHeader.VerFlag; old format palette begins at 56
         for(int i=0;i<256;i++) {
             int p=paletteOffset+i*4;
             wil[p]=(byte)0;       // B
@@ -76,7 +78,7 @@ public class Mir2WixWilReaderTest {
         Assert.assertEquals(4,(pixels[3]>>>16)&255);
         Assert.assertEquals(5,(pixels[4]>>>16)&255);
         Assert.assertEquals(6,(pixels[5]>>>16)&255);
-        Assert.assertEquals(0,pixels[0]>>>24 ^ 255); // index 1 is opaque
+        Assert.assertEquals(255,pixels[0]>>>24); // index 1 is opaque
     }
 
     @Test public void paletteIndexZeroIsTransparentButBlackRgbIsNotGloballyDiscarded() throws Exception {

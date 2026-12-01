@@ -232,7 +232,7 @@ public final class Mir2GameView extends View {
             float cameraY=clampCamera(playerY,map.height,worldRadius);
             int left=Math.max(0,(int)Math.floor(cameraX)-worldRadius), right=Math.min(map.width-1,(int)Math.ceil(cameraX)+worldRadius);
             int top=Math.max(0,(int)Math.floor(cameraY)-worldRadius), bottom=Math.min(map.height-1,(int)Math.ceil(cameraY)+worldRadius);
-            // Ground layers are drawn first, matching the HTML5 client's two-pass tile order.
+            // Ground and middle layers are complete tile passes.
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
                 Mir2MapReader.Tile t=map.at(x,y);
                 float sx=cx+((x-cameraX)-(y-cameraY))*24f*scale-24f*scale;
@@ -245,22 +245,30 @@ public final class Mir2GameView extends View {
                 float sy=cy+((x-cameraX)+(y-cameraY))*16f*scale-16f*scale;
                 drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
             }
-            // Interleave object rows and the player so walls in front can occlude the actor.
-            int playerRow=Math.round(playerY);
+            // Isometric foreground ordering follows diagonals of x+y.
+            int playerDiagonal=Math.round(playerX+playerY);
             boolean playerDrawn=false;
-            for(int y=top;y<=bottom;y++) {
+            for(int diagonal=left+top;diagonal<=right+bottom;diagonal++) {
                 for(int x=left;x<=right;x++) {
+                    int y=diagonal-x;
+                    if(y<top || y>bottom) continue;
                     Mir2MapReader.Tile t=map.at(x,y);
                     float sx=cx+((x-cameraX)-(y-cameraY))*24f*scale-24f*scale;
                     float sy=cy+((x-cameraX)+(y-cameraY))*16f*scale-16f*scale;
                     drawObjectLayer(canvas,t,x,y,sx,sy,now);
                 }
-                if(!playerDrawn && y==playerRow) {
-                    drawPlayer(canvas,cx,cy,tw,th,now);
+                if(!playerDrawn && diagonal>=playerDiagonal) {
+                    float playerScreenX=cx+((playerX-cameraX)-(playerY-cameraY))*24f*scale;
+                    float playerScreenY=cy+((playerX-cameraX)+(playerY-cameraY))*16f*scale;
+                    drawPlayer(canvas,playerScreenX,playerScreenY,tw,th,now);
                     playerDrawn=true;
                 }
             }
-            if(!playerDrawn) drawPlayer(canvas,cx,cy,tw,th,now);
+            if(!playerDrawn) {
+                float playerScreenX=cx+((playerX-cameraX)-(playerY-cameraY))*24f*scale;
+                float playerScreenY=cy+((playerX-cameraX)+(playerY-cameraY))*16f*scale;
+                drawPlayer(canvas,playerScreenX,playerScreenY,tw,th,now);
+            }
         }
         drawJoystick(canvas);
         paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);

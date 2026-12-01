@@ -101,7 +101,9 @@ public final class Mir2GameRuntime {
 
     /** Network/adapter callback boundary: enqueue only; game loop owns state mutation. */
     public void onSocketMessageRecieve(JSONObject message) {
-        if (message!=null) waitPacketQueue.offer(new JSONObject(message.toString()));
+        if (message==null) return;
+        try { waitPacketQueue.offer(new JSONObject(message.toString())); }
+        catch (Exception ignored) { }
     }
 
     /** Called from the frame loop; demultiplexes packets into hero or actor queues. */

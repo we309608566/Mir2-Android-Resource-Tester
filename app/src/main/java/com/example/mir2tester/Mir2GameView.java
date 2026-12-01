@@ -243,6 +243,7 @@ public final class Mir2GameView extends View {
         if(dx==0 && dy==0)return;
         int sx=Math.round(playerX), sy=Math.round(playerY);
         stepRunning=movement.isRunning();
+        facing=dir;
         int distance=movement.stepTiles();
         for(int n=1;n<=distance;n++) {
             Mir2MapReader.Tile next=map.at(sx+dx*n,sy+dy*n);
@@ -275,7 +276,7 @@ public final class Mir2GameView extends View {
         lastFrame=now;
 
         if(map!=null) {
-            if(movement.isActive()) {
+            if(movement.isActive() && !stepActive) {
                 int dir=movement.direction();
                 if(dir!=Mir2Movement.NONE)facing=dir;
             }

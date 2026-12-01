@@ -12,8 +12,12 @@ public final class Mir2MapReader {
         public final boolean canStand, highWall, blend;
         Tile(int x,int y,int back,int middle,int object,int doorIndex,int doorOffset,int animation,int animationTick,int objectFile,int light,int backFile,int middleFile) {
             this.x=x; this.y=y; this.back=decodeImage(back); this.middle=decodeImage(middle); this.object=decodeImage(object);
-            this.canStand=(back&0x8000)==0 && (middle&0x8000)==0 && (object&0x8000)==0;
-            this.highWall=(object&0x8000)!=0; this.doorIndex=doorIndex; this.doorOffset=doorOffset;
+            this.doorIndex=doorIndex; this.doorOffset=doorOffset;
+            this.doorImageOffset=((doorIndex&0x80)!=0 && (doorOffset&0x80)!=0 && (doorIndex&0x7f)>0)?(doorOffset&0x7f):0;
+            // Delphi TMap.CanMove checks background + foreground flags and then the door-open bit; middle tiles do not block movement.
+            this.canStand=(back&0x8000)==0 && (object&0x8000)==0
+                    && ((doorIndex&0x80)==0 || (doorOffset&0x80)!=0);
+            this.highWall=(object&0x8000)!=0;
             this.animation=animation&0x7f; this.blend=(animation&0x80)!=0; this.animationTick=animationTick;
             this.objectFile=objectFile==0?0:objectFile+1; this.light=light;
             this.backFile=backFile==0?0:backFile+1; this.middleFile=middleFile==0?0:middleFile+1;

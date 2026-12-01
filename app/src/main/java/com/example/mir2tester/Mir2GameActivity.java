@@ -17,8 +17,7 @@ public final class Mir2GameActivity extends Activity {
         }
         File dir = new File("/storage/emulated/0/mir2");
         if (!dir.isDirectory()) { finish(); return; }
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        applyImmersiveMode();
         DocumentFile root = DocumentFile.fromFile(dir);
         int sex=getIntent().getIntExtra("mir2.character.sex",0);
         int hair=getIntent().getIntExtra("mir2.character.hair",0);
@@ -26,4 +25,19 @@ public final class Mir2GameActivity extends Activity {
         int spawnY=getIntent().getIntExtra("mir2.player.y",350);
         setContentView(new Mir2GameView(this,root,this::finish,sex,hair,spawnX,spawnY,Mir2Connection.activeSession));
     }
+    private void applyImmersiveMode() {
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyImmersiveMode();
+    }
+
 }

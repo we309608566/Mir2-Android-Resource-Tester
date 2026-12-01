@@ -742,6 +742,47 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 setImageBitmap(sceneBg); scaleType = ImageView.ScaleType.FIT_XY
             }, FrameLayout.LayoutParams(-1, -1))
 
+            // IntroScn.pas MakeNewChar marks the new slot valid and renders its selected
+            // 16-frame ChrSel actor behind the create dialog.
+            val actorAnchor = when (createJob) {
+                0 -> if (createSex == 0) (71 to 52) else (65 to 55)
+                1 -> if (createSex == 0) (77 to 46) else (171 to 97)
+                else -> if (createSex == 0) (85 to 63) else (164 to 103)
+            }
+            val actorX = actorAnchor.first + if (createSlot == 1) 340 else 0
+            val actorY = actorAnchor.second + if (createSlot == 1) 2 else 0
+            var previewBase = 40 + createJob * 40 + createSex * 120
+            val preview = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
+            canvas.addView(preview, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
+            fun refreshPreview() {
+                previewBase = 40 + createJob * 40 + createSex * 120
+                val bitmap = try { uiAssets?.chrSel(previewBase) } catch (_: Exception) { null } ?: return
+                preview.setImageBitmap(bitmap)
+                preview.layoutParams = FrameLayout.LayoutParams(pxX(bitmap.width), pxY(bitmap.height),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = pxX(actorX); topMargin = pxY(actorY)
+                }
+            }
+            refreshPreview()
+            characterAnimTask?.let { characterAnimHandler.removeCallbacks(it) }
+            var previewFrame = 0
+            val previewTask = object : Runnable {
+                override fun run() {
+                    val bitmap = try { uiAssets?.chrSel(previewBase + previewFrame) } catch (_: Exception) { null }
+                    if (bitmap != null) {
+                        preview.setImageBitmap(bitmap)
+                        preview.layoutParams = FrameLayout.LayoutParams(pxX(bitmap.width), pxY(bitmap.height),
+                            Gravity.TOP or Gravity.LEFT).apply {
+                            leftMargin = pxX(actorX); topMargin = pxY(actorY)
+                        }
+                    }
+                    previewFrame = (previewFrame + 1) % 16 // SELECTEDFRAME=16, 300ms per frame
+                    characterAnimHandler.postDelayed(this, 300L)
+                }
+            }
+            characterAnimTask = previewTask
+            characterAnimHandler.postDelayed(previewTask, 300L)
+
             val panel = try { uiAssets?.prgUse(73) } catch (_: Exception) { null }
             if (panel == null) {
                 statusToast("创建角色窗口素材 Prguse[73] 未加载：${uiAssetError ?: "请检查 Data/Prguse.wil"}")
@@ -810,11 +851,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     })
                 }
             }
-            assetButton(74, 36, 139) { createJob = 0; refreshSelectedOverlays() }
-            assetButton(75, 103, 139) { createJob = 1; refreshSelectedOverlays() }
-            assetButton(76, 168, 139) { createJob = 2; refreshSelectedOverlays() }
-            assetButton(77, 70, 211) { createSex = 0; refreshSelectedOverlays() }
-            assetButton(78, 137, 211) { createSex = 1; refreshSelectedOverlays() }
+            assetButton(74, 36, 139) { createJob = 0; refreshSelectedOverlays(); refreshPreview() }
+            assetButton(75, 103, 139) { createJob = 1; refreshSelectedOverlays(); refreshPreview() }
+            assetButton(76, 168, 139) { createJob = 2; refreshSelectedOverlays(); refreshPreview() }
+            assetButton(77, 70, 211) { createSex = 0; refreshSelectedOverlays(); refreshPreview() }
+            assetButton(78, 137, 211) { createSex = 1; refreshSelectedOverlays(); refreshPreview() }
 
             assetButton(51, 46, 273) {
                 val n = name.text.toString().trim()

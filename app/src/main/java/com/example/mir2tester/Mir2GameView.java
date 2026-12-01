@@ -7,11 +7,14 @@ import android.os.SystemClock;
 import androidx.documentfile.provider.DocumentFile;
 import java.io.*;
 import java.util.*;
+import org.json.JSONObject;
 
 /** Native Canvas map viewport with local WIL textures, player sprite and continuous touch joystick. */
 public final class Mir2GameView extends View {
     private final DocumentFile root;
     private final Runnable onExit;
+    private final Mir2Connection session;
+    private final int spawnX,spawnY;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
     private Mir2MapReader.MapData map;
@@ -33,13 +36,20 @@ public final class Mir2GameView extends View {
     private float scale = 1f;
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
-        this(context,root,onExit,0,0);
+        this(context,root,onExit,0,0,350,350,Mir2Connection.activeSession);
     }
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit,int sex,int hair) {
+        this(context,root,onExit,sex,hair,350,350,Mir2Connection.activeSession);
+    }
+
+    public Mir2GameView(Context context,DocumentFile root,Runnable onExit,int sex,int hair,int spawnX,int spawnY,Mir2Connection session) {
         super(context);
         this.root = root;
         this.onExit = onExit;
+        this.session=session;
+        this.spawnX=spawnX;
+        this.spawnY=spawnY;
         this.playerSex=Math.max(0,Math.min(1,sex));
         this.playerHair=Math.max(0,Math.min(9,hair));
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
@@ -60,7 +70,7 @@ public final class Mir2GameView extends View {
                 if (in == null) throw new IOException("无法打开 " + mapFile.getName());
                 map = Mir2MapReader.read(in, 64L*1024*1024);
             }
-            float[] spawn = findNearestWalkable(map, map.width / 2, map.height / 2);
+            float[] spawn = findNearestWalkable(map, spawnX, spawnY);
             playerX = spawn[0];
             playerY = spawn[1];
             tiles = openLibrary(files, "tiles");
@@ -243,6 +253,15 @@ public final class Mir2GameView extends View {
         }
         stepStartX=playerX; stepStartY=playerY;
         stepTargetX=sx+dx*distance; stepTargetY=sy+dy*distance;
+        if(session!=null) {
+            JSONObject ack=session.sendGameMove(dir,stepRunning);
+            if(ack==null || !ack.optBoolean("ok",false)) {
+                nextStepAt=now+160L;
+                return;
+            }
+            stepTargetX=ack.optInt("x",Math.round(stepTargetX));
+            stepTargetY=ack.optInt("y",Math.round(stepTargetY));
+        }
         stepStartedAt=now;
         stepDurationMs=stepRunning?720L:540L;
         walkStartedAt=now;

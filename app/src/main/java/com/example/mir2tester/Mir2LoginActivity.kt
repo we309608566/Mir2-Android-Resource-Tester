@@ -193,6 +193,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val labels = listOf("单机游戏", "联机对战", "游戏存档")
             val actions = listOf<() -> Unit>(
                 {
+                    account = DEMO_ACCOUNT
+                    secret = DEMO_PASSWORD
                     showLogin()
                     username.setText(DEMO_ACCOUNT)
                     password.setText(DEMO_PASSWORD)

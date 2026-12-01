@@ -66,7 +66,7 @@ raise SystemExit(1)
 ' "$label" || true)"
   if [ -z "$coords" ]; then
     echo "Could not locate UI text: $label"
-    adb exec-out screencap -p > "artifacts/missing-\${label}.png" || true
+    adb exec-out screencap -p > "artifacts/missing-${label}.png" || true
     return 1
   fi
   echo "Tap UI text [$label] at $coords"
@@ -132,8 +132,8 @@ adb exec-out screencap -p > artifacts/game-viewport.png
 # Exercise joystick input anyway and preserve resource-load diagnostics.
 size="$(adb shell wm size | awk -F': ' '/Physical size/ {print $2}' | tr -d '\r')"
 density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2}' | tr -d '\r')"
-width="\${size%x*}"
-height="\${size#*x}"
+width="${size%x*}"
+height="${size#*x}"
 dp_scale="$(awk -v d="$density" 'BEGIN { printf "%.4f", d/160 }')"
 joy_x="$(awk -v d="$dp_scale" 'BEGIN { printf "%d", 112*d }')"
 joy_y="$(awk -v h="$height" -v d="$dp_scale" 'BEGIN { printf "%d", h-112*d }')"

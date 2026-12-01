@@ -8,10 +8,22 @@ for attempt in $(seq 1 60); do
   sleep 5
 done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-for attempt in $(seq 1 24); do
-  if adb shell cmd package list packages >/dev/null 2>&1; then break; fi
+package_ready=0
+for attempt in $(seq 1 60); do
+  package_output="$(adb shell cmd package list packages 2>&1 | tr -d '\r' || true)"
+  if printf '%s' "$package_output" | grep -q '^package:'; then
+    package_ready=1
+    break
+  fi
+  echo "Waiting for Android PackageManager service ($attempt/60): $package_output"
   sleep 5
 done
+if [ "$package_ready" -ne 1 ]; then
+  adb shell service list > artifacts/services-not-ready.txt 2>&1 || true
+  adb logcat -b all -d -t 5000 > artifacts/logcat-package-manager-not-ready.txt || true
+  echo "Android PackageManager service did not become ready"
+  exit 1
+fi
 installed=0
 for attempt in 1 2 3; do
   adb reconnect || true

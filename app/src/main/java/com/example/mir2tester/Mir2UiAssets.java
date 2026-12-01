@@ -29,13 +29,11 @@ public final class Mir2UiAssets {
         if (!root.isDirectory()) throw new IOException("素材根目录不存在：/storage/emulated/0/mir2");
         Loaded chr = loadLibrary(root, "chrsel", 260);
         Loaded prg = loadLibrary(root, "prguse", 65);
-        Loaded main = null;
-        try { main = loadLibrary(root, "main", 65); } catch (IOException ignored) { }
-        String mainSummary = main == null ? "Main 缺失（角色背景不可用）" :
-                "Main " + main.reader.imageCount() + " 张；来源 " + main.directory;
-        return new Mir2UiAssets(chr.reader, prg.reader, main == null ? null : main.reader,
-                "ChrSel " + chr.reader.imageCount() + " 张 / Prguse " + prg.reader.imageCount()
-                        + " 张 / " + mainSummary + "；来源 " + chr.directory + "、" + prg.directory);
+        // Original Share.pas: MAINIMAGEFILE = Data\Prguse.wil (not Main.wil).
+        // Keep one reader for both the legacy WMainImages and Prguse aliases.
+        return new Mir2UiAssets(chr.reader, prg.reader, prg.reader,
+                "ChrSel " + chr.reader.imageCount() + " 张 / WMainImages=Prguse "
+                        + prg.reader.imageCount() + " 张；来源 " + chr.directory + "、" + prg.directory);
     }
 
     private static final class Loaded {

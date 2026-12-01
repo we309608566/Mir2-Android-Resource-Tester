@@ -26,7 +26,7 @@ class Mir2Connection(private val listener: Listener) {
         fun onError(reason: String)
     }
 
-    private enum class Phase { DISCONNECTED, LOGIN, CHARACTER, GAME_PENDING, GAME }
+    private enum class Phase { DISCONNECTED, LOGIN, CHARACTER, GAME_PENDING, GAME_CONNECTING, GAME }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -289,24 +289,58 @@ class Mir2Connection(private val listener: Listener) {
         }
     }
 
-    /** Deliver game-server login and map initialization as separate legacy responses. */
+    /**
+     * Start the simulated GameGate connection after SM_STARTPLAY.
+     *
+     * This deliberately models the missing transport boundary as a separate phase.
+     * The exact Delphi SendRunLogin wire record is not guessed here: it must be
+     * ported from the target 10th-anniversary client/server source before this
+     * local handshake can be called wire-compatible.
+     */
     fun completeRunServerLogin(): Boolean {
         if (!connected || !simulated || phase != Phase.GAME_PENDING) return false
+        phase = Phase.GAME_CONNECTING
+        Log.i(TAG, "LOCAL_PHASE_SWITCH GAME_PENDING -> GAME_CONNECTING")
+        main.postDelayed({
+            if (!simulated || !connected || phase != Phase.GAME_CONNECTING) return@postDelayed
+            Log.i(TAG, "LOCAL_GAME_GATE_CONNECTED host=local-run-server port=7001")
+            val accepted = sendRunLoginHandshake()
+            if (!accepted) listener.onError("本地游戏服握手阶段未能完成")
+        }, 180L)
+        return true
+    }
+
+    /**
+     * Deterministic local equivalent of SendRunLogin -> GameGate authentication.
+     * It is intentionally logged as SIMULATED, not represented as a verified
+     * Delphi packet ID or payload.
+     */
+    private fun sendRunLoginHandshake(): Boolean {
+        if (!connected || !simulated || phase != Phase.GAME_CONNECTING) return false
+        val handshake = JSONObject()
+            .put("character", activeCharacter)
+            .put("certification", certification)
+            .put("server", selectedServer)
+        Log.i(TAG, "SIM_SEND_RUN_LOGIN payload=$handshake")
+        // The in-memory GameGate accepts this test session deterministically.
         phase = Phase.GAME
         serverPlayerX = 330
         serverPlayerY = 270
         val login = serverReply(Mir2LegacyProtocol.Id.SM_LOGON, activeCharacter)
         val map = serverReply(Mir2LegacyProtocol.Id.SM_NEW_MAP, "0/330/270")
-        Log.i(TAG, "LOCAL_PHASE_SWITCH GAME_PENDING -> GAME; RX SM_LOGON=" + login.message.ident)
+        Log.i(TAG, "LOCAL_PHASE_SWITCH GAME_CONNECTING -> GAME; SIM_GAME_AUTH=ACCEPTED")
         main.post {
-            if (simulated && connected) listener.onMessage(adaptResponse(login))
+            if (simulated && connected && phase == Phase.GAME) {
+                Log.i(TAG, "LOCAL_GAME_INIT RX SM_LOGON=" + login.message.ident)
+                listener.onMessage(adaptResponse(login))
+            }
         }
         main.postDelayed({
-            if (simulated && connected) {
+            if (simulated && connected && phase == Phase.GAME) {
                 Log.i(TAG, "LOCAL_GAME_INIT RX SM_NEWMAP=" + map.message.ident + " map=0")
                 listener.onMessage(adaptResponse(map))
             }
-        }, 60L)
+        }, 120L)
         return true
     }
 

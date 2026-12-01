@@ -577,7 +577,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             if (background != null) {
                 canvas.addView(ImageView(this).apply {
                     setImageBitmap(background); scaleType = ImageView.ScaleType.FIT_XY
-                }, FrameLayout.LayoutParams(-1, -1))
+                }, FrameLayout.LayoutParams(pxX(background.width), pxY(background.height),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = pxX((800 - background.width) / 2)
+                    topMargin = pxY((600 - background.height) / 2)
+                })
             } else {
                 canvas.setBackgroundColor(Color.rgb(25, 21, 16))
                 statusToast("角色选择背景 Prguse[65] 未加载")
@@ -752,7 +756,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val sceneBg = try { uiAssets?.prgUse(65) } catch (_: Exception) { null }
             if (sceneBg != null) canvas.addView(ImageView(this).apply {
                 setImageBitmap(sceneBg); scaleType = ImageView.ScaleType.FIT_XY
-            }, FrameLayout.LayoutParams(-1, -1))
+            }, FrameLayout.LayoutParams(pxX(sceneBg.width), pxY(sceneBg.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = pxX((800 - sceneBg.width) / 2)
+                topMargin = pxY((600 - sceneBg.height) / 2)
+            })
 
             // IntroScn.pas MakeNewChar marks the new slot valid and renders its selected
             // 16-frame ChrSel actor behind the create dialog.

@@ -277,29 +277,64 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             onFinished()
             return
         }
-        val scene = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        scene.addView(image, FrameLayout.LayoutParams(-1, -1))
-        setContentView(scene)
-        val handler = Handler(Looper.getMainLooper())
-        var frameIndex = 0
-        val frameTask = object : Runnable {
-            override fun run() {
-                try {
-                    val bitmap = assets.chrSel(23 + frameIndex)
-                    if (bitmap != null) image.setImageBitmap(bitmap)
-                } catch (e: Exception) {
-                    statusToast("石门帧 " + (23 + frameIndex) + " 读取失败：" + e.message)
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        setContentView(frame)
+        frame.post {
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            fun px(v: Int) = (v * scale).toInt()
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+
+            // IntroScn.pas TLoginScene.PlayScene first draws ChrSel[22] as the static
+            // login/stone-door background, then alpha-blends the 10 opening frames.
+            try {
+                val backdrop = assets.chrSel(22)
+                if (backdrop != null) {
+                    canvas.addView(ImageView(this).apply {
+                        setImageBitmap(backdrop)
+                        scaleType = ImageView.ScaleType.FIT_XY
+                    }, FrameLayout.LayoutParams(px(backdrop.width), px(backdrop.height),
+                        Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = px((800 - backdrop.width) / 2)
+                        topMargin = px((600 - backdrop.height) / 2)
+                    })
                 }
-                frameIndex++
-                if (frameIndex < 10) {
-                    handler.postDelayed(this, 300L)
-                } else {
-                    handler.postDelayed({ onFinished() }, 300L)
+            } catch (e: Exception) {
+                statusToast("石门背景 ChrSel[22] 读取失败：" + e.message)
+            }
+
+            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
+            canvas.addView(image, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
+            val handler = Handler(Looper.getMainLooper())
+            var frameIndex = 0
+            val frameTask = object : Runnable {
+                override fun run() {
+                    try {
+                        val bitmap = assets.chrSel(23 + frameIndex)
+                        if (bitmap != null) {
+                            image.setImageBitmap(bitmap)
+                            image.layoutParams = FrameLayout.LayoutParams(
+                                px(bitmap.width), px(bitmap.height), Gravity.TOP or Gravity.LEFT
+                            ).apply {
+                                // Match Delphi: center the frame and shift it upward by 23 logical pixels.
+                                leftMargin = px((800 - bitmap.width) / 2 + 1)
+                                topMargin = px((600 - bitmap.height) / 2 - 23)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        statusToast("石门帧 " + (23 + frameIndex) + " 读取失败：" + e.message)
+                    }
+                    frameIndex++
+                    if (frameIndex < 10) {
+                        handler.postDelayed(this, 300L)
+                    } else {
+                        handler.postDelayed({ onFinished() }, 300L)
+                    }
                 }
             }
+            handler.post(frameTask)
         }
-        handler.post(frameTask)
     }
 
     private fun statusToast(message: String) {

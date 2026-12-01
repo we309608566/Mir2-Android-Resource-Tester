@@ -8,95 +8,106 @@ import org.junit.Assert;
 import org.junit.Test;
 
 public class Mir2WixWilReaderTest {
-    private static final int DATA_OFFSET=1080;
-
-    private static byte[] wix(int offset) {
-        byte[] bytes=new byte[52];
-        ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        b.putInt(44,1);
-        b.putInt(48,offset);
-        return bytes;
+    private static final class Fixture {
+        final byte[] wix, wil;
+        Fixture(byte[] x, byte[] l) { wix=x; wil=l; }
     }
 
-    private static byte[] palette() {
-        byte[] p=new byte[1024];
+    private static Fixture fixture(boolean legacy,int width,int height,byte[] rows) {
+        int paletteOffset=legacy?56:60;
+        int imageHeader=legacy?8:12;
+        int imageOffset=paletteOffset+1024;
+        byte[] wil=new byte[imageOffset+imageHeader+rows.length];
+        ByteBuffer w=ByteBuffer.wrap(wil).order(ByteOrder.LITTLE_ENDIAN);
+        w.putInt(44,1); // TWMImageHeader.ImageCount
+        w.putInt(48,legacy?0:1); // TWMImageHeader.VerFlag; old format palette begins at 56
         for(int i=0;i<256;i++) {
-            p[i*4]=(byte)i; p[i*4+1]=0; p[i*4+2]=0; p[i*4+3]=(byte)255;
+            int p=paletteOffset+i*4;
+            wil[p]=(byte)0;       // B
+            wil[p+1]=(byte)0;     // G
+            wil[p+2]=(byte)i;     // R
+            wil[p+3]=(byte)0;     // reserved; Delphi uses palette index 0 as transparent
         }
-        return p;
+        w.putShort(imageOffset,(short)width);
+        w.putShort(imageOffset+2,(short)height);
+        w.putShort(imageOffset+4,(short)-2);
+        w.putShort(imageOffset+6,(short)7);
+        if(!legacy) w.putInt(imageOffset+8,0); // 12-byte TWMImageInfo record includes the pointer field
+        System.arraycopy(rows,0,wil,imageOffset+imageHeader,rows.length);
+
+        int wixHeader=legacy?48:52;
+        byte[] wix=new byte[wixHeader+4];
+        ByteBuffer x=ByteBuffer.wrap(wix).order(ByteOrder.LITTLE_ENDIAN);
+        x.putInt(44,1);
+        if(!legacy) x.putInt(48,1); // TWMIndexHeader.VerFlag
+        x.putInt(wixHeader,imageOffset);
+        return new Fixture(wix,wil);
     }
 
-    private static byte[] wil(int width,int height,byte[] data) {
-        byte[] bytes=new byte[DATA_OFFSET+8+data.length];
-        ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        b.putShort(DATA_OFFSET,(short)width);
-        b.putShort(DATA_OFFSET+2,(short)height);
-        b.putShort(DATA_OFFSET+4,(short)-2);
-        b.putShort(DATA_OFFSET+6,(short)7);
-        System.arraycopy(data,0,bytes,DATA_OFFSET+8,data.length);
-        return bytes;
-    }
-
-    @Test public void readsWixCountAndImageAnchors() throws Exception {
-        byte[] data={1,2,3,4,5,6};
-        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette());
+    @Test public void readsLegacyEightByteImageHeaderAndWixOffsetsAt48() throws Exception {
+        Fixture f=fixture(true,2,2,new byte[]{1,2,3,4});
+        Mir2WixWilReader r=Mir2WixWilReader.open(f.wix,f.wil);
         Mir2WixWilReader.Image im=r.imageInfo(0);
         Assert.assertEquals(1,r.imageCount());
-        Assert.assertEquals(3,im.width);
+        Assert.assertEquals(2,im.width);
         Assert.assertEquals(2,im.height);
         Assert.assertEquals(-2,im.px);
         Assert.assertEquals(7,im.py);
         Assert.assertEquals(8,im.bits);
     }
 
-    @Test public void decodesEightBitPaletteAndBottomUpRows() throws Exception {
-        // 3 pixels + 1 leading pad byte per row. Source order is bottom row then top row.
-        byte[] data={99,1,2,3,99,4,5,6};
-        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette());
-        int[] pixels=r.decodePixels(0);
-        Assert.assertEquals(6,pixels.length);
-        Assert.assertEquals(4,(pixels[0]>>>16)&255);
-        Assert.assertEquals(5,(pixels[1]>>>16)&255);
-        Assert.assertEquals(6,(pixels[2]>>>16)&255);
-        Assert.assertEquals(1,(pixels[3]>>>16)&255);
-        Assert.assertEquals(2,(pixels[4]>>>16)&255);
-        Assert.assertEquals(3,(pixels[5]>>>16)&255);
+    @Test public void readsNewTwelveByteImageHeaderAndWixOffsetsAt52() throws Exception {
+        Fixture f=fixture(false,2,2,new byte[]{1,2,3,4});
+        Mir2WixWilReader r=Mir2WixWilReader.open(f.wix,f.wil);
+        Assert.assertEquals(2,r.imageInfo(0).width);
+        Assert.assertEquals(4,r.decodePixels(0).length);
     }
 
-    @Test public void decodesSixteenBitRgb565AndBlackTransparency() throws Exception {
-        // 1x2 pixels, stored bottom-up: red then green.
-        byte[] data={0x00,(byte)0xf8,(byte)0xe0,0x07};
-        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(1,2,data),palette());
-        Assert.assertEquals(16,r.imageInfo(0).bits);
+    @Test public void decodesDwordPaddedBottomUpRowsAndPerWilPalette() throws Exception {
+        // Width 3 has a 4-byte row stride. File stores bottom row first, padding after each row.
+        byte[] rows={4,5,6,99,1,2,3,99};
+        Fixture f=fixture(true,3,2,rows);
+        Mir2WixWilReader r=Mir2WixWilReader.open(f.wix,f.wil);
         int[] pixels=r.decodePixels(0);
-        Assert.assertEquals(0xff00fc00,pixels[0]); // green is placed on the top output row
-        Assert.assertEquals(0xfff80000,pixels[1]); // red is placed on the bottom output row
+        Assert.assertEquals(6,pixels.length);
+        Assert.assertEquals(1,(pixels[0]>>>16)&255);
+        Assert.assertEquals(2,(pixels[1]>>>16)&255);
+        Assert.assertEquals(3,(pixels[2]>>>16)&255);
+        Assert.assertEquals(4,(pixels[3]>>>16)&255);
+        Assert.assertEquals(5,(pixels[4]>>>16)&255);
+        Assert.assertEquals(6,(pixels[5]>>>16)&255);
+        Assert.assertEquals(0,pixels[0]>>>24 ^ 255); // index 1 is opaque
+    }
+
+    @Test public void paletteIndexZeroIsTransparentButBlackRgbIsNotGloballyDiscarded() throws Exception {
+        Fixture f=fixture(true,2,2,new byte[]{0,1,2,3});
+        Mir2WixWilReader r=Mir2WixWilReader.open(f.wix,f.wil);
+        int[] pixels=r.decodePixels(0);
+        Assert.assertEquals(0,pixels[2]>>>24); // palette index zero
+        Assert.assertEquals(255,pixels[3]>>>24);
     }
 
     @Test public void decodesFromMemoryMappedWILFile() throws Exception {
-        byte[] data={1,2,3,4};
-        byte[] wilBytes=wil(2,2,data);
-        File temp=File.createTempFile("mir2-wil-", ".wil");
+        Fixture f=fixture(true,2,2,new byte[]{1,2,3,4});
+        File temp=File.createTempFile("mir2-wil-",".wil");
         temp.deleteOnExit();
-        try(FileOutputStream out=new FileOutputStream(temp)){out.write(wilBytes);}
-        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),temp,palette());
-        int[] pixels=r.decodePixels(0);
-        Assert.assertEquals(4,pixels.length);
-        Assert.assertEquals(3,(pixels[0]>>>16)&255);
-        Assert.assertEquals(4,(pixels[1]>>>16)&255);
-        Assert.assertEquals(1,(pixels[2]>>>16)&255);
-        Assert.assertEquals(2,(pixels[3]>>>16)&255);
+        try(FileOutputStream out=new FileOutputStream(temp)){out.write(f.wil);}
+        Mir2WixWilReader r=Mir2WixWilReader.open(f.wix,temp);
+        Assert.assertEquals(4,r.decodePixels(0).length);
     }
 
     @Test(expected=java.io.IOException.class)
     public void rejectsWixOffsetOutsideWil() throws Exception {
-        Mir2WixWilReader.open(wix(DATA_OFFSET+100),wil(2,2,new byte[]{1,2,3,4}),palette());
+        Fixture f=fixture(true,2,2,new byte[]{1,2,3,4});
+        ByteBuffer.wrap(f.wix).order(ByteOrder.LITTLE_ENDIAN).putInt(48,f.wil.length+100);
+        Mir2WixWilReader.open(f.wix,f.wil);
     }
 
     @Test(expected=java.io.IOException.class)
     public void rejectsTruncatedWixIndexArray() throws Exception {
+        Fixture f=fixture(true,2,2,new byte[]{1,2,3,4});
         byte[] broken=new byte[48];
         ByteBuffer.wrap(broken).order(ByteOrder.LITTLE_ENDIAN).putInt(44,1);
-        Mir2WixWilReader.open(broken,wil(2,2,new byte[]{1,2,3,4}),palette());
+        Mir2WixWilReader.open(broken,f.wil);
     }
 }

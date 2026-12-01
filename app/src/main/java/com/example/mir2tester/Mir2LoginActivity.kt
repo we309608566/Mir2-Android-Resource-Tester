@@ -401,7 +401,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     true
                 }
                 canvas.addView(button, FrameLayout.LayoutParams(px(bmp.width), px(bmp.height), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(panelX + x); topMargin = px(panelY + y)
+                    leftMargin = px(x); topMargin = px(y)
                 })
             }
 
@@ -494,10 +494,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     leftMargin = px(panelX + x); topMargin = px(panelY + y)
                 })
             }
-            loginButton(62, 171, 165) { submitLogin() }
-            loginButton(61, 24, 207) { showRegisterDialog() }
-            loginButton(53, 111, 207) { status.text = "原版改密入口已保留" }
-            loginButton(64, 252, 28) { finish() }
+            loginButton(62, 90, 558) { submitLogin() }
+            loginButton(61, 447, 558) { showRegisterDialog() }
+            loginButton(53, 268, 558) { status.text = "原版改密入口已保留" }
+            loginButton(64, 613, 558) { finish() }
 
             status.setTextSize(TypedValue.COMPLEX_UNIT_PX, 11f * scale)
             status.text = "原版登录素材已加载，正在连接模拟服务…"

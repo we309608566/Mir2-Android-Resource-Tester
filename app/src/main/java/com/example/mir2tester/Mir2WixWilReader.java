@@ -122,9 +122,9 @@ public final class Mir2WixWilReader {
         if(off==0) return null;
         if(off<dataStart || off>wilLength-imageHeaderBytes)
             throw new IOException("WIL image header outside file at index "+index);
-        int w=wil.getShort(off)&0xffff, h=wil.getShort(off+2)&0xffff;
+        int w=wil.getShort(off), h=wil.getShort(off+2);
         int px=wil.getShort(off+4), py=wil.getShort(off+6);
-        if(w<=0 || h<=1) return null;
+        if(w<=0 || h<=0) return null;
         if(w>4096 || h>4096) throw new IOException("Unreasonable WIL image dimensions "+w+"x"+h);
         int next=nextOffset(index,off);
         long pixelBytes=(long)next-off-imageHeaderBytes;

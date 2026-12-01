@@ -17,6 +17,7 @@ public final class Mir2GameView extends View {
     private final int spawnX,spawnY;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
+    private final Mir2GameRuntime runtime;
     private Mir2MapReader.MapData map;
     private Mir2WixWilReader tiles, smtiles, objects, hum, hairLib, weaponLib;
     private final LinkedHashMap<String, Bitmap> cache = new LinkedHashMap<>(128,0.75f,true);
@@ -50,6 +51,7 @@ public final class Mir2GameView extends View {
         this.session=session;
         this.spawnX=spawnX;
         this.spawnY=spawnY;
+        this.runtime=new Mir2GameRuntime("勇士",spawnX,spawnY);
         this.playerSex=Math.max(0,Math.min(1,sex));
         this.playerHair=Math.max(0,Math.min(9,hair));
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
@@ -256,12 +258,19 @@ public final class Mir2GameView extends View {
         stepTargetX=sx+dx*distance; stepTargetY=sy+dy*distance;
         if(session!=null) {
             JSONObject ack=session.sendGameMove(dir,stepRunning);
-            if(ack==null || !ack.optBoolean("ok",false)) {
+            if(ack==null) {
                 nextStepAt=now+160L;
                 return;
             }
-            stepTargetX=ack.optInt("x",Math.round(stepTargetX));
-            stepTargetY=ack.optInt("y",Math.round(stepTargetY));
+            runtime.onMoveResult(ack,stepRunning);
+            runtime.processPacket(now);
+            if(!runtime.lastMoveAccepted()) {
+                nextStepAt=now+160L;
+                return;
+            }
+            // The server reply is queued first, then applied by the per-actor packet state.
+            stepTargetX=runtime.hero().targetX();
+            stepTargetY=runtime.hero().targetY();
         }
         stepStartedAt=now;
         stepDurationMs=stepRunning?720L:540L;
@@ -272,6 +281,7 @@ public final class Mir2GameView extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         long now=SystemClock.uptimeMillis();
+        runtime.processPacket(now);
         if(lastFrame==0)lastFrame=now;
         lastFrame=now;
 

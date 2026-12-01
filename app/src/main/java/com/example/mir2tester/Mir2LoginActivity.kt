@@ -185,11 +185,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val canvas = FrameLayout(this)
             frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
 
-            val background = try { uiAssets?.chrSel(22) } catch (_: Exception) { null }
-            if (background != null) canvas.addView(ImageView(this).apply {
-                setImageBitmap(background); scaleType = ImageView.ScaleType.FIT_XY
-            }, FrameLayout.LayoutParams(-1, -1))
-
             // Original MShare/Share mapping: WMainImages is Data/Prguse.wil.
             val panel = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
             if (panel != null) {
@@ -257,10 +252,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }
                 val bw = bitmap?.width ?: 230
                 val bh = bitmap?.height ?: 56
+                // Delphi FState.pas: DSServer1/2/3 use Prguse[161..163]
+                // at their original 800x600 logical positions.
+                val originalPositions = listOf(134 to 102, 236 to 101, 87 to 190)
+                val (originalX, originalY) = originalPositions[i]
                 canvas.addView(button, FrameLayout.LayoutParams(pxX(bw), pxY(bh),
                     Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = pxX((800 - bw) / 2)
-                    topMargin = pxY(218 + i * 70)
+                    leftMargin = pxX(originalX)
+                    topMargin = pxY(originalY)
                 })
             }
         }

@@ -72,7 +72,7 @@ public final class Mir2UiAssets {
             }
             try {
                 byte[] wixBytes = readAll(wix);
-                Mir2WixWilReader reader = Mir2WixWilReader.open(wixBytes, wil, Mir2Palette.rgba());
+                Mir2WixWilReader reader = Mir2WixWilReader.open(wixBytes, wil);
                 if (reader.imageCount() <= requiredIndex) {
                     rejected.append(dir.getAbsolutePath()).append(" [图片索引不足：")
                             .append(reader.imageCount()).append("]; ");

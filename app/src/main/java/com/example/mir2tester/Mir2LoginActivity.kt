@@ -188,13 +188,15 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
             // Original MShare/Share mapping: WMainImages is Data/Prguse.wil.
             val panel = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
+            val panelX = if (panel != null) (800 - panel.width) / 2 else 0
+            val panelY = if (panel != null) (600 - panel.height) / 2 else 0
             if (panel != null) {
                 canvas.addView(ImageView(this).apply {
                     setImageBitmap(panel); scaleType = ImageView.ScaleType.FIT_XY
                 }, FrameLayout.LayoutParams(pxX(panel.width), pxY(panel.height),
                     Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = pxX((800 - panel.width) / 2)
-                    topMargin = pxY((600 - panel.height) / 2)
+                    leftMargin = pxX(panelX)
+                    topMargin = pxY(panelY)
                 })
             } else {
                 statusToast("选区石板素材 Prguse[160] 未加载")
@@ -259,8 +261,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 val (originalX, originalY) = originalPositions[i]
                 canvas.addView(button, FrameLayout.LayoutParams(pxX(bw), pxY(bh),
                     Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = pxX(originalX)
-                    topMargin = pxY(originalY)
+                    leftMargin = pxX(panelX + originalX)
+                    topMargin = pxY(panelY + originalY)
                 })
             }
         }
@@ -369,7 +371,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 leftMargin = px(panelX); topMargin = px(panelY)
             })
 
-            // Delphi FState.pas assigns these positions on the 800x600 main form, not relative to the panel bitmap.
+            // Delphi FState.pas attaches these buttons to DSelServerDlg; positions are relative to the dialog image.
             val positions = arrayOf(134 to 102, 236 to 101, 87 to 190, 280 to 190, 134 to 280, 236 to 280)
             val activeServerCount = 1 // 当前 jootm2 服务端只配置一个游戏区
             for (i in 0 until activeServerCount) {
@@ -398,7 +400,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     true
                 }
                 canvas.addView(button, FrameLayout.LayoutParams(px(bmp.width), px(bmp.height), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(x); topMargin = px(y)
+                    leftMargin = px(panelX + x); topMargin = px(panelY + y)
                 })
             }
 
@@ -417,7 +419,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     }
                 }
                 canvas.addView(close, FrameLayout.LayoutParams(px(closeBmp.width), px(closeBmp.height), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(448); topMargin = px(33)
+                    leftMargin = px(panelX + 448); topMargin = px(panelY + 33)
                 })
             }
         }

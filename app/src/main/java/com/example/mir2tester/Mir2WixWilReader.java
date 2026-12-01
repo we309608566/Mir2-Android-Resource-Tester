@@ -88,8 +88,10 @@ public final class Mir2WixWilReader {
         long span=(long)next-off;
         long pixelCount=(long)w*h;
         if(span<8L+pixelCount) throw new IOException("Image record truncated at index "+index);
-        int bits=span>=8L+pixelCount*2L?16:8;
-        return new Image(index,off,w,h,px,py,bits);
+        // Original Delphi WIL.pas loads indexed 8-bit pixels through MainPalette;
+        // row storage may be tightly packed or DWORD-aligned (WidthBytes).
+        // Do not infer 16-bit pixels from a large gap to the next WIX offset.
+        return new Image(index,off,w,h,px,py,8);
     }
 
     /** Returns Android ARGB pixels, independently testable without Bitmap runtime. */

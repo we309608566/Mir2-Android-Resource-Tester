@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-android34.0</TargetFramework>
+    <TargetFramework>net10.0-android35.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <RootNamespace>DongYiManHuang</RootNamespace>
     <ApplicationTitle>东夷蛮荒</ApplicationTitle>

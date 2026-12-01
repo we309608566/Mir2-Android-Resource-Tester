@@ -48,11 +48,14 @@ class Mir2Connection(private val listener: Listener) {
     private var activeCharacter = ""
     private var selectedServer = ""
     private var certification = 1
+    private var serverPlayerX = 330
+    private var serverPlayerY = 270
     private var packetSequence = 1
 
     fun connectSimulated() {
         close()
         simulated = true
+        activeSession = this
         phase = Phase.LOGIN
         main.postDelayed({
             if (!simulated) return@postDelayed
@@ -144,10 +147,7 @@ class Mir2Connection(private val listener: Listener) {
             Mir2LegacyProtocol.Id.CM_DEL_CHR -> handleDeleteCharacter(decodedRequest.bodyText())
             Mir2LegacyProtocol.Id.CM_SEL_CHR -> handleSelectCharacter(decodedRequest.bodyText())
             Mir2LegacyProtocol.Id.CM_LOGIN_NOTICE_OK -> handleNoticeConfirmed()
-            Mir2LegacyProtocol.Id.CM_WALK, Mir2LegacyProtocol.Id.CM_RUN -> {
-                if (phase != Phase.GAME) serverReply(600, "还未进入游戏")
-                else serverReply(decodedRequest.message.ident, decodedRequest.bodyText())
-            }
+            Mir2LegacyProtocol.Id.CM_WALK, Mir2LegacyProtocol.Id.CM_RUN -> handleGameMove(decodedRequest.message.ident, decodedRequest.bodyText())
             else -> serverReply(0, "未知命令")
         }
         Log.d(TAG, "RX #${response.sequence} SM=${response.message.ident} phase=$phase")
@@ -273,9 +273,35 @@ class Mir2Connection(private val listener: Listener) {
             "欢迎进入东夷蛮荒。/当前为本地协议模拟运行，不连接真实服务器。")
     }
 
+    private fun handleGameMove(commandId: Int, body: String): Mir2LegacyProtocol.Packet {
+        if (phase != Phase.GAME) return serverReply(600, "还未进入游戏", 1)
+        val dir=body.toIntOrNull() ?: return serverReply(600, "无效方向", 1)
+        if(dir !in 0..7)return serverReply(600, "无效方向", 1)
+        val dx=intArrayOf(0,1,1,1,0,-1,-1,-1)
+        val dy=intArrayOf(-1,-1,0,1,1,1,0,-1)
+        val distance=if(commandId==Mir2LegacyProtocol.Id.CM_RUN)2 else 1
+        serverPlayerX+=dx[dir]*distance
+        serverPlayerY+=dy[dir]*distance
+        val responseId=if(distance==2)Mir2LegacyProtocol.Id.SM_RUN else Mir2LegacyProtocol.Id.SM_WALK
+        return serverReply(responseId,"$serverPlayerX/$serverPlayerY/$dir")
+    }
+
+    /** Synchronous local-server step used by the native viewport; still passes through the legacy packet codec. */
+    fun sendGameMove(direction: Int, run: Boolean): JSONObject? {
+        if(!connected || !simulated || phase!=Phase.GAME)return null
+        return try {
+            processLocalPacket(if(run)"run" else "walk",JSONObject().put("direction",direction))
+        } catch(e:Exception) {
+            Log.e(TAG,"LOCAL_MOVE_PROTOCOL_ERROR",e)
+            null
+        }
+    }
+
     private fun handleNoticeConfirmed(): Mir2LegacyProtocol.Packet {
         if (phase != Phase.GAME_PENDING) return serverReply(Mir2LegacyProtocol.Id.SM_LOGON, "尚未完成角色选择", 1)
         phase = Phase.GAME
+        serverPlayerX=330
+        serverPlayerY=270
         val login = serverReply(Mir2LegacyProtocol.Id.SM_LOGON, activeCharacter)
         val map = serverReply(Mir2LegacyProtocol.Id.SM_NEW_MAP, "0/330/270")
         Log.d(TAG, "LOCAL_PHASE_SWITCH GAME_PENDING -> GAME; SM_LOGON=${login.bodyText()} SM_NEWMAP=${map.bodyText()}")
@@ -296,6 +322,14 @@ class Mir2Connection(private val listener: Listener) {
             Mir2LegacyProtocol.Id.SM_DEL_CHR_FAIL -> JSONObject().put("type", "deleteCharacterResult").put("ok", false).put("error", body)
             Mir2LegacyProtocol.Id.SM_SEND_NOTICE -> JSONObject().put("type", "notice")
                 .put("lines", JSONArray().put("欢迎进入东夷蛮荒。").put("本阶段通过原版协议帧模拟服务器状态。"))
+            Mir2LegacyProtocol.Id.SM_WALK, Mir2LegacyProtocol.Id.SM_RUN -> {
+                val p=body.split('/')
+                JSONObject().put("type","moveResult").put("ok",true)
+                    .put("x",p.getOrNull(0)?.toIntOrNull()?:serverPlayerX)
+                    .put("y",p.getOrNull(1)?.toIntOrNull()?:serverPlayerY)
+                    .put("direction",p.getOrNull(2)?.toIntOrNull()?:0)
+            }
+            600 -> JSONObject().put("type","moveResult").put("ok",false).put("error",body)
             Mir2LegacyProtocol.Id.SM_NEW_MAP -> {
                 val p = body.split('/')
                 val snapshot = JSONObject()
@@ -333,7 +367,11 @@ class Mir2Connection(private val listener: Listener) {
         phase = Phase.DISCONNECTED
         socket?.close(1000, "client close")
         socket = null
+        if(activeSession===this)activeSession=null
     }
 
-    companion object { private const val TAG = "Mir2LegacySession" }
+    companion object {
+        private const val TAG = "Mir2LegacySession"
+        @Volatile @JvmField var activeSession: Mir2Connection? = null
+    }
 }

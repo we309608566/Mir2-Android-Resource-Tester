@@ -579,32 +579,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 statusToast("角色选择背景 Prguse[65] 未加载")
             }
 
-            canvas.addView(TextView(this).apply {
-                text = "选择角色"
-                textSize = 22f * textScale
-                gravity = Gravity.CENTER
-                typeface = Typeface.create("serif", Typeface.BOLD)
-                setTextColor(GOLD)
-                setShadowLayer(4f * textScale, textScale, 2f * textScale, Color.BLACK)
-            }, FrameLayout.LayoutParams(pxX(300), pxY(42),
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = pxY(8) })
-
             val models = mutableListOf<Pair<ImageView, Int>>()
             for (slot in 0..1) {
                 val character = characters.optJSONObject(slot)
-                if (character == null) {
-                    canvas.addView(TextView(this).apply {
-                        text = "空角色槽"
-                        textSize = 17f * textScale
-                        gravity = Gravity.CENTER
-                        setTextColor(Color.LTGRAY)
-                    }, FrameLayout.LayoutParams(pxX(220), pxY(70),
-                        Gravity.TOP or Gravity.LEFT).apply {
-                        leftMargin = pxX(if (slot == 0) 65 else 405)
-                        topMargin = pxY(260)
-                    })
-                    continue
-                }
+                // Original client leaves an invalid character slot visually empty.
+                if (character == null) continue
                 val name = character.optString("name")
                 val job = character.optInt("job").coerceIn(0, 2)
                 val sex = character.optInt("sex").coerceIn(0, 1)
@@ -673,8 +652,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 setTextColor(TEXT)
                 setShadowLayer(2f * textScale, textScale, textScale, Color.BLACK)
             }
-            canvas.addView(status, FrameLayout.LayoutParams(pxX(600), pxY(28),
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = pxY(438) })
+            // Keep status for interaction feedback only; original character scene has no status banner.
 
             fun originalControl(imageIndex: Int, x: Int, y: Int, action: () -> Unit) {
                 val bitmap = try { uiAssets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return

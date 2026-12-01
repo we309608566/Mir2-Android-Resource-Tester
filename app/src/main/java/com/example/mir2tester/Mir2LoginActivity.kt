@@ -778,8 +778,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     scaleType = ImageView.ScaleType.FIT_XY
                     setBackgroundColor(Color.TRANSPARENT)
                     contentDescription = when (index) {
-                        62 -> "确定"
-                        64 -> "关闭"
+                        51 -> "确定"
+                        52 -> "关闭"
                         else -> "角色素材按钮"
                     }
                     setOnClickListener { action() }
@@ -795,8 +795,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 selectionLayer.removeAllViews()
                 val chosen = listOf(
                     Triple(if (createJob == 0) 55 else if (createJob == 1) 56 else 57,
-                        if (createJob == 0) 48 else if (createJob == 1) 93 else 138, 157),
-                    Triple(if (createSex == 0) 58 else 59, if (createSex == 0) 93 else 138, 231)
+                        if (createJob == 0) 36 else if (createJob == 1) 103 else 168, 139),
+                    Triple(if (createSex == 0) 58 else 59, if (createSex == 0) 70 else 137, 211)
                 )
                 for ((index, x, y) in chosen) {
                     val bitmap = try { uiAssets?.prgUse(index) } catch (_: Exception) { null } ?: continue

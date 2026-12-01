@@ -428,62 +428,83 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Original Delphi login composition: ChrSel[22] + Prguse[60,61,62,53,64]. */
     private fun showLogin() {
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            setBackgroundColor(Color.BLACK)
-        }
+        // Original 800x600 login scene: ChrSel[22] background, Prguse[60] login panel.
+        // Build EditTexts synchronously because the caller fills the demo credentials immediately.
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        setContentView(frame)
         val assets = uiAssets
-        if (assets != null) {
-            try {
-                val bg = assets.chrSel(22)
-                if (bg != null) {
-                    val drawable = BitmapDrawable(resources, bg)
-                    drawable.gravity = Gravity.FILL
-                    root.background = drawable
-                }
-            } catch (_: Exception) { }
-        }
-        val panel = FrameLayout(this)
-        val panelBg = try { assets?.prgUse(60) } catch (_: Exception) { null }
-        if (panelBg != null) panel.background = BitmapDrawable(resources, panelBg)
-        val density = resources.displayMetrics.density
-        fun d(v: Int) = (v * density).toInt()
-        username = edit("账号").apply {
-            textSize = 12f
-            setPadding(d(3), 0, d(3), 0)
-            setBackgroundColor(Color.BLACK)
-        }
+        username = edit("账号")
         password = edit("密码").apply {
-            textSize = 12f
-            setPadding(d(3), 0, d(3), 0)
-            setBackgroundColor(Color.BLACK)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        panel.addView(username, FrameLayout.LayoutParams(d(137), d(18), Gravity.TOP or Gravity.LEFT).apply {
-            leftMargin = d(98); topMargin = d(86)
-        })
-        panel.addView(password, FrameLayout.LayoutParams(d(137), d(18), Gravity.TOP or Gravity.LEFT).apply {
-            leftMargin = d(98); topMargin = d(118)
-        })
-        username.setOnEditorActionListener { _, _, _ -> password.requestFocus(); true }
-        password.setOnEditorActionListener { _, _, _ -> submitLogin(); true }
-        addOriginalButton(panel, assets, 62, 171, 165) { submitLogin() }
-        addOriginalButton(panel, assets, 61, 24, 207) { showRegisterDialog() }
-        addOriginalButton(panel, assets, 53, 111, 207) {
-            status.text = "原版改密窗口资源已识别，改密协议尚未由服务端开放"
-        }
-        addOriginalButton(panel, assets, 64, 252, 28) { finish() }
-        root.addView(panel, LinearLayout.LayoutParams(d(296), d(254)))
         status = TextView(this).apply {
-            textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            text = if (assets == null) "原版登录素材未加载：${uiAssetError ?: "未知原因"}" else "原版登录素材已加载：${assets.sourceSummary()}\n正在连接本机游戏服务…"
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, d(30)))
-        setContentView(root)
+        frame.post {
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            fun px(v: Int) = (v * scale).toInt()
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+
+            val bg = try { assets?.chrSel(22) } catch (_: Exception) { null }
+            if (bg != null) {
+                canvas.addView(ImageView(this).apply {
+                    setImageBitmap(bg); scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(px(bg.width), px(bg.height), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px((800 - bg.width) / 2)
+                    topMargin = px((600 - bg.height) / 2)
+                })
+            } else statusToast("登录背景 ChrSel[22] 未加载")
+
+            val panel = try { assets?.prgUse(60) } catch (_: Exception) { null }
+            val panelX = if (panel != null) (800 - panel.width) / 2 else 0
+            val panelY = if (panel != null) (600 - panel.height) / 2 else 0
+            if (panel != null) {
+                canvas.addView(ImageView(this).apply {
+                    setImageBitmap(panel); scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(px(panel.width), px(panel.height), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(panelX); topMargin = px(panelY)
+                })
+            } else statusToast("登录面板 Prguse[60] 未加载")
+
+            fun editField(view: EditText, x: Int, y: Int) {
+                view.setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f * scale)
+                view.setPadding(px(3), 0, px(3), 0)
+                view.setBackgroundColor(Color.BLACK)
+                view.setTextColor(Color.WHITE)
+                canvas.addView(view, FrameLayout.LayoutParams(px(137), px(18), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(panelX + x); topMargin = px(panelY + y)
+                })
+            }
+            editField(username, 98, 86)
+            editField(password, 98, 118)
+            username.setOnEditorActionListener { _, _, _ -> password.requestFocus(); true }
+            password.setOnEditorActionListener { _, _, _ -> submitLogin(); true }
+
+            fun loginButton(index: Int, x: Int, y: Int, action: () -> Unit) {
+                val bitmap = try { assets?.prgUse(index) } catch (_: Exception) { null } ?: return
+                canvas.addView(ImageButton(this).apply {
+                    setImageBitmap(bitmap)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setOnClickListener { action() }
+                }, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(panelX + x); topMargin = px(panelY + y)
+                })
+            }
+            loginButton(62, 171, 165) { submitLogin() }
+            loginButton(61, 24, 207) { showRegisterDialog() }
+            loginButton(53, 111, 207) { status.text = "原版改密入口已保留" }
+            loginButton(64, 252, 28) { finish() }
+
+            status.setTextSize(TypedValue.COMPLEX_UNIT_PX, 11f * scale)
+            status.text = "原版登录素材已加载，正在连接模拟服务…"
+            canvas.addView(status, FrameLayout.LayoutParams(px(420), px(24), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(190); topMargin = px(500)
+            })
+        }
     }
 
     private fun addOriginalButton(

@@ -101,6 +101,18 @@ adb exec-out screencap -p > artifacts/startup-selection.png
 adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
 adb shell cat /sdcard/window.xml > artifacts/selection-ui.xml
 
+# The CI runner does not inherit the tester's private phone-local 10th-anniversary Data folder.
+# Only run the image-backed flow when the real paired WIL/WIX libraries were provisioned.
+if ! adb shell 'find /sdcard/mir2 -type f -iname "Prguse.wil" -size +1080c | grep -q . &&
+                find /sdcard/mir2 -type f -iname "Prguse.wix" -size +48c | grep -q . &&
+                find /sdcard/mir2 -type f -iname "ChrSel.wil" -size +1080c | grep -q . &&
+                find /sdcard/mir2 -type f -iname "ChrSel.wix" -size +48c | grep -q .'; then
+  echo "SKIP: real 10th-anniversary Prguse/ChrSel WIL+WIX assets are not present on this CI emulator."
+  echo "Startup screenshot and resource diagnostics are retained; this is not a visual acceptance pass."
+  adb logcat -d -t 2500 > artifacts/logcat.txt
+  exit 0
+fi
+
 # Single-player -> simulated login -> server selection -> gate -> character selection.
 tap_text "单机游戏"
 sleep 7

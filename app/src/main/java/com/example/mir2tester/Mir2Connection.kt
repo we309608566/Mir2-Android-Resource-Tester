@@ -333,7 +333,7 @@ class Mir2Connection(private val listener: Listener) {
         serverPlayerX = 330
         serverPlayerY = 270
         val login = serverReply(Mir2LegacyProtocol.Id.SM_LOGON, activeCharacter)
-        val map = serverReply(Mir2LegacyProtocol.Id.SM_NEW_MAP, "0/330/270")
+        val notice = serverReply(Mir2LegacyProtocol.Id.SM_SEND_NOTICE, "欢迎进入东夷蛮荒。")
         Log.i(TAG, "LOCAL_PHASE_SWITCH GAME_CONNECTING -> GAME; SIM_GAME_AUTH=ACCEPTED")
         main.post {
             if (simulated && connected && phase == Phase.GAME) {
@@ -343,16 +343,17 @@ class Mir2Connection(private val listener: Listener) {
         }
         main.postDelayed({
             if (simulated && connected && phase == Phase.GAME) {
-                Log.i(TAG, "LOCAL_GAME_INIT RX SM_NEWMAP=" + map.message.ident + " map=0")
-                listener.onMessage(adaptResponse(map))
+                Log.i(TAG, "LOCAL_GAME_INIT RX SM_SENDNOTICE=" + notice.message.ident)
+                listener.onMessage(adaptResponse(notice))
             }
         }, 120L)
         return true
     }
 
     private fun handleNoticeConfirmed(): Mir2LegacyProtocol.Packet {
-        if (phase != Phase.GAME_PENDING) return serverReply(Mir2LegacyProtocol.Id.SM_LOGON, "尚未完成角色选择", 1)
-        return serverReply(Mir2LegacyProtocol.Id.SM_LOGON, activeCharacter)
+        if (phase != Phase.GAME) return serverReply(Mir2LegacyProtocol.Id.SM_LOGON, "尚未完成游戏登录", 1)
+        Log.d(TAG, "LOCAL_PHASE_NOTICE_CONFIRMED character=$activeCharacter; sending initial map")
+        return serverReply(Mir2LegacyProtocol.Id.SM_NEW_MAP, "0/$serverPlayerX/$serverPlayerY")
     }
 
     private fun adaptResponse(packet: Mir2LegacyProtocol.Packet): JSONObject {

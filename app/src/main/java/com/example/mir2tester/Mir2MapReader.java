@@ -13,7 +13,8 @@ public final class Mir2MapReader {
         Tile(int x,int y,int back,int middle,int object,int doorIndex,int doorOffset,int animation,int animationTick,int objectFile,int light,int backFile,int middleFile) {
             this.x=x; this.y=y; this.back=decodeImage(back); this.middle=decodeImage(middle); this.object=decodeImage(object);
             this.doorIndex=doorIndex; this.doorOffset=doorOffset;
-            this.doorImageOffset=((doorIndex&0x80)!=0 && (doorOffset&0x80)!=0 && (doorIndex&0x7f)>0)?(doorOffset&0x7f):0;
+            // Match PlayScn.pas: a high doorOffset plus nonzero low doorIndex bits advances the object frame.
+            this.doorImageOffset=((doorOffset&0x80)!=0 && (doorIndex&0x7f)>0)?(doorOffset&0x7f):0;
             // Delphi TMap.CanMove checks background + foreground flags and then the door-open bit; middle tiles do not block movement.
             this.canStand=(back&0x8000)==0 && (object&0x8000)==0
                     && ((doorIndex&0x80)==0 || (doorOffset&0x80)!=0);

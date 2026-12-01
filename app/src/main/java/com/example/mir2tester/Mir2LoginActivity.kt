@@ -126,8 +126,26 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         window.statusBarColor = BG
         window.navigationBarColor = BG
+        applyImmersiveMode()
         // Permission gate is deliberately first: no login UI or network connection before access.
         enforceStoragePermissionFirst()
+    }
+
+    private fun applyImmersiveMode() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveMode()
     }
 
     private fun base(title: String, subtitle: String) {
@@ -695,7 +713,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
             val panel = try { uiAssets?.prgUse(73) } catch (_: Exception) { null }
             if (panel == null) {
-                statusToast("创建角色窗口素材 Prguse[73] 未加载：\${uiAssetError ?: "请检查 Data/Prguse.wil"}")
+                statusToast("创建角色窗口素材 Prguse[73] 未加载：${uiAssetError ?: "请检查 Data/Prguse.wil"}")
                 return@post
             }
             val panelX = (800 - panel.width) / 2
@@ -808,7 +826,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             frame.addView(canvas, FrameLayout.LayoutParams(frame.width, frame.height))
             val panel = try { uiAssets?.prgUse(360) } catch (_: Exception) { null }
             if (panel == null) {
-                statusToast("公告窗口素材 Prguse[360] 未加载：\${uiAssetError ?: "请检查 Data/Prguse.wil"}")
+                statusToast("公告窗口素材 Prguse[360] 未加载：${uiAssetError ?: "请检查 Data/Prguse.wil"}")
                 return@post
             }
             val left = (800 - panel.width) / 2

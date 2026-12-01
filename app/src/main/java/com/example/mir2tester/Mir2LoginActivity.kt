@@ -826,6 +826,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }
             }
             assetButton(64, 247, 30) { showCharacters() }
+            // Delphi DccCloseDirectPaint draws the selected-state frame above the base button.
+            selectionLayer.bringToFront()
             refreshSelectedOverlays()
         }
     }

@@ -301,13 +301,13 @@ public final class Mir2GameView extends View {
         if(map!=null) {
             // Camera follows the actor in the original rectangular map grid (not a diamond transform).
             float halfW=getWidth()/(2f*tw);
-            float halfH=getHeight()/(2f*th);
-            float cameraX=clampCamera(playerX,map.width,halfW);
-            float cameraY=clampCamera(playerY,map.height,halfH);
+            float viewAbove=cy/th, viewBelow=(getHeight()-cy)/th;
+            float cameraX=clampCamera(playerX,map.width,halfW,halfW);
+            float cameraY=clampCamera(playerY,map.height,viewAbove,viewBelow);
             int left=Math.max(0,(int)Math.floor(cameraX-halfW)-2);
             int right=Math.min(map.width-1,(int)Math.ceil(cameraX+halfW)+2);
-            int top=Math.max(0,(int)Math.floor(cameraY-halfH)-2);
-            int bottom=Math.min(map.height-1,(int)Math.ceil(cameraY+halfH)+2);
+            int top=Math.max(0,(int)Math.floor(cameraY-viewAbove)-2);
+            int bottom=Math.min(map.height-1,(int)Math.ceil(cameraY+viewBelow)+2);
 
             // Delphi PlayScn.DrawTileMap: 2x2 ground tiles only on even/even cells.
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
@@ -360,9 +360,9 @@ public final class Mir2GameView extends View {
         canvas.drawText("返回",getWidth()-72,42,paint);
     }
 
-    private static float clampCamera(float value,int mapSize,float halfVisible) {
+    private static float clampCamera(float value,int mapSize,float before,float after) {
         if(mapSize<=1)return 0f;
-        float min=halfVisible, max=mapSize-1-halfVisible;
+        float min=before, max=mapSize-1-after;
         if(max<min)return (mapSize-1)/2f;
         return Math.max(min,Math.min(max,value));
     }

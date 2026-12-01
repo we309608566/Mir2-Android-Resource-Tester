@@ -150,8 +150,8 @@ public final class Mir2GameView extends View {
         if (wix==null || wil==null) return null;
         try {
             byte[] ix=readAll(wix,32*1024*1024);
-            File wilPath=new File(wil.getUri().getPath());
-            Mir2WixWilReader lib=Mir2WixWilReader.open(ix,wilPath,Mir2Palette.rgba());
+            byte[] wilBytes=readAll(wil,512L*1024*1024);
+            Mir2WixWilReader lib=Mir2WixWilReader.open(ix,wilBytes);
             libraries.put(key,lib);
             return lib;
         } catch(Exception e) { status=key+" 素材库读取失败："+e.getMessage(); return null; }

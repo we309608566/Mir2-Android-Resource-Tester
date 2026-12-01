@@ -229,20 +229,20 @@ public final class Mir2GameView extends View {
     private void beginTileStep(long now) {
         int dir=movement.direction();
         if(dir<0)return;
-        final int[] dx={0,1,1,1,0,-1,-1,-1};
-        final int[] dy={-1,-1,0,1,1,1,0,-1};
+        int dx=movement.deltaX(),dy=movement.deltaY();
+        if(dx==0 && dy==0)return;
         int sx=Math.round(playerX), sy=Math.round(playerY);
         stepRunning=movement.isRunning();
-        int distance=stepRunning?2:1;
+        int distance=movement.stepTiles();
         for(int n=1;n<=distance;n++) {
-            Mir2MapReader.Tile next=map.at(sx+dx[dir]*n,sy+dy[dir]*n);
+            Mir2MapReader.Tile next=map.at(sx+dx*n,sy+dy*n);
             if(next==null || !next.canStand) {
                 nextStepAt=now+160L;
                 return;
             }
         }
         stepStartX=playerX; stepStartY=playerY;
-        stepTargetX=sx+dx[dir]*distance; stepTargetY=sy+dy[dir]*distance;
+        stepTargetX=sx+dx*distance; stepTargetY=sy+dy*distance;
         stepStartedAt=now;
         stepDurationMs=stepRunning?720L:540L;
         walkStartedAt=now;

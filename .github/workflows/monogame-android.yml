@@ -20,7 +20,7 @@ jobs:
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -36,7 +36,7 @@ jobs:
 
       - name: Build MonoGame Android app
         working-directory: monogame
-        run: dotnet build Mir2.MonoGame.Android.csproj -c Debug -f net8.0-android34.0
+        run: dotnet build Mir2.MonoGame.Android.csproj -c Debug -f net10.0-android35.0
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

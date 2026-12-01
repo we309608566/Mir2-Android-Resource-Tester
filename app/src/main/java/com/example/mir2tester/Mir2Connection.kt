@@ -41,7 +41,7 @@ class Mir2Connection(private val listener: Listener) {
     @Volatile private var simulated = false
 
     // Local server memory: account -> password and two original character slots.
-    private val accounts = mutableMapOf<String, String>()
+    private val accounts = mutableMapOf("mir2demo" to "mir2demo")
     private val characterStore = mutableMapOf<String, MutableList<JSONObject>>()
     private var phase = Phase.DISCONNECTED
     private var currentAccount = ""

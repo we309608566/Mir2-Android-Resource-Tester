@@ -12,6 +12,7 @@
         android:usesCleartextTraffic="true"
         android:requestLegacyExternalStorage="true">
         <activity android:name=".Mir2GameActivity" android:screenOrientation="landscape" android:exported="false" />
+        <activity android:name=".AssetBatchPreviewActivity" android:screenOrientation="landscape" android:exported="false" />
         <activity android:name=".MainActivity" android:screenOrientation="landscape" android:exported="false" />
         <activity android:name=".Mir2LoginActivity" android:screenOrientation="landscape" android:exported="true">
             <intent-filter>

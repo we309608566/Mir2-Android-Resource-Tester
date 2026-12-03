@@ -29,6 +29,7 @@ class AssetBatchPreviewActivity : Activity() {
     private var maps: List<File> = emptyList()
     private var currentCategory = 0
     private var currentLibrary: Library? = null
+    private var currentLibraryIndex = 0
     private var imageIndex = 0
     private var imageCount = 0
     private var playing = false
@@ -42,9 +43,22 @@ class AssetBatchPreviewActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             if (!playing) return
-            showImage(imageIndex)
-            imageIndex = if (imageCount > 0) (imageIndex + 1) % imageCount else 0
-            handler.postDelayed(this, 450L)
+            if (currentCategory == 3) {
+                playing = false
+                playButton.text = "批量播放"
+                status.text = "MAP 类按文件逐个切换检查结构；请使用下方 MAP 列表选择。"
+            } else if (imageCount > 0 && imageIndex >= imageCount) {
+                val candidates = categoryLibraries()
+                if (candidates.isNotEmpty()) {
+                    currentLibraryIndex = (currentLibraryIndex + 1) % candidates.size
+                    loadLibrary(candidates[currentLibraryIndex], keepPlaying = true)
+                    imageIndex = 0
+                }
+            } else {
+                showImage(imageIndex)
+                imageIndex++
+            }
+            if (playing) handler.postDelayed(this, 450L)
         }
     }
 
@@ -83,7 +97,7 @@ class AssetBatchPreviewActivity : Activity() {
         page.addView(image, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(4), 0, dp(4)) })
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
         controls.addView(Button(this).apply { text = "上一张"; setOnClickListener { stopPlay(); showImage((imageIndex - 1).coerceAtLeast(0)) } })
-        playButton = Button(this).apply { text = "自动播放"; setOnClickListener { togglePlay() } }
+        playButton = Button(this).apply { text = "批量播放"; setOnClickListener { togglePlay() } }
         controls.addView(playButton)
         controls.addView(Button(this).apply { text = "下一张"; setOnClickListener { stopPlay(); showImage((imageIndex + 1).coerceAtMost((imageCount - 1).coerceAtLeast(0))) } })
         page.addView(controls, LinearLayout.LayoutParams(-1, dp(48)))
@@ -160,9 +174,10 @@ class AssetBatchPreviewActivity : Activity() {
         } else loadLibrary(candidates.first())
     }
 
-    private fun loadLibrary(lib: Library) {
-        stopPlay()
+    private fun loadLibrary(lib: Library, keepPlaying: Boolean = false) {
+        if (!keepPlaying) stopPlay()
         try {
+            currentLibraryIndex = categoryLibraries().indexOf(lib).coerceAtLeast(0)
             val decoded = Mir2WixWilReader.open(lib.wix.readBytes(), lib.wil, Mir2Palette.rgba())
             currentLibrary = lib; reader = decoded; imageCount = decoded.imageCount(); imageIndex = 0
             val matched = categories[currentCategory].pattern.containsMatchIn(lib.wil.name)
@@ -218,7 +233,7 @@ class AssetBatchPreviewActivity : Activity() {
 
     private fun stopPlay() {
         playing = false
-        if (::playButton.isInitialized) playButton.text = "自动播放"
+        if (::playButton.isInitialized) playButton.text = "批量播放"
         handler.removeCallbacks(tick)
     }
 

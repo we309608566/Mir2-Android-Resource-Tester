@@ -222,6 +222,7 @@ class MainActivity : Activity() {
             "choose" -> ensureStorageAccess()
             "scan" -> scanResources()
             "browse" -> openWilBrowser()
+            "batchPreview" -> startActivity(Intent(this, AssetBatchPreviewActivity::class.java))
             "continue" -> {
                 if (!resourceReady) {
                     showNotice("资源尚未确认", "当前目录没有扫描到文件，或尚未授权目录。可以先进入界面预览；真实素材加载需要后续完成资源校验与解码。")
@@ -364,7 +365,8 @@ class MainActivity : Activity() {
             button(c, "重新扫描", 415f, 340f, 135f, 42f, "scan")
             button(c, "进入客户端预览", 560f, 340f, 205f, 42f, "continue")
             button(c, "浏览 WIL 图片素材", 385f, 390f, 190f, 38f, "browse")
-            label(c, "提示：本构建尚未接入仓库热更新、局域网拉取和 WIL/MAP 实际解码。", 480f, 450f, 13f, 0xFFB7A78B.toInt(), true)
+            button(c, "八类素材批量预览", 385f, 435f, 190f, 38f, "batchPreview")
+            label(c, "提示：批量预览读取手机本地素材；未匹配类别可手动选择通用图集。", 480f, 495f, 12f, 0xFFB7A78B.toInt(), true)
         }
 
         private fun drawHome(c: Canvas) {

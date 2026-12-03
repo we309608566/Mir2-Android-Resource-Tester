@@ -107,8 +107,12 @@ class AssetBatchPreviewActivity : Activity() {
         librarySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val candidates = categoryLibraries()
-                if (position in candidates.indices) loadLibrary(candidates[position])
+                if (currentCategory == 3) {
+                    if (position in maps.indices) showMapSummary(maps[position])
+                } else {
+                    val candidates = categoryLibraries()
+                    if (position in candidates.indices) loadLibrary(candidates[position])
+                }
             }
         }
     }
@@ -190,11 +194,11 @@ class AssetBatchPreviewActivity : Activity() {
         }
     }
 
-    private fun showMapSummary() {
-        if (maps.isEmpty()) {
+    private fun showMapSummary(selected: File? = maps.firstOrNull()) {
+        if (selected == null) {
             image.setImageDrawable(null); status.text = "没有找到 MAP 文件。地图画面还需关联对应 WIL 地砖图集。"; return
         }
-        val map = maps.first()
+        val map = selected
         try {
             val data = Mir2MapDecoder.decode(map)
             val sample = data.tiles[0][0]
